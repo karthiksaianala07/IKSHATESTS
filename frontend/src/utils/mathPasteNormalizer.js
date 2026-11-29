@@ -1222,6 +1222,17 @@ export function extractMathFromHtml(htmlString) {
       sub.parentNode?.replaceChild(doc.createTextNode(`_{${content}}`), sub);
     });
 
+    // 5b. Collapse raw HTML source newlines in text nodes to spaces (browsers ignore raw \n in HTML source)
+    const walker = doc.createTreeWalker?.(doc.body || doc.documentElement, 4 /* NodeFilter.SHOW_TEXT */);
+    if (walker) {
+      let tn;
+      while ((tn = walker.nextNode())) {
+        if (tn.nodeValue && /[\r\n]/.test(tn.nodeValue)) {
+          tn.nodeValue = tn.nodeValue.replace(/[ \t]*\r?\n[ \t]*/g, ' ');
+        }
+      }
+    }
+
     // 6. Convert <br> and block elements (<p>, <div>, <tr>) to single newline
     doc.querySelectorAll('br').forEach((br) => {
       br.parentNode?.replaceChild(doc.createTextNode('\n'), br);
@@ -1750,6 +1761,13 @@ export function normalizePastedMath(plainText = '', htmlText = '', options = {})
     }
     return `$${clean}$`;
   });
+
+  // 12. Ensure clean spacing around inline $...$ blocks (never touching adjacent words like "$v_1$and$v_2$",
+  //     and never leaving a stray space before trailing punctuation like "$h_1/h_2$ .")
+  normalized = normalized
+    .replace(/([a-zA-Z0-9])(\$(?!\$)[^$\n]+?\$(?!\$))/g, '$1 $2')
+    .replace(/(\$(?!\$)[^$\n]+?\$(?!\$))([a-zA-Z0-9])/g, '$1 $2')
+    .replace(/(\$(?!\$)[^$\n]+?\$(?!\$))\s+([.,;:?!])/g, '$1$2');
 
   return normalized;
 }

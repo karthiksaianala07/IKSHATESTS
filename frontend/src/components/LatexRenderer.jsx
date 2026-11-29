@@ -173,7 +173,7 @@ export default function LatexRenderer({ text = '', className = '' }) {
           }
           try {
             const html = katex.renderToString(math, { displayMode: false, throwOnError: false });
-            return <span key={index} dangerouslySetInnerHTML={{ __html: html }} className="inline-block align-middle animate-in fade-in" />;
+            return <span key={index} dangerouslySetInnerHTML={{ __html: html }} className="inline-block align-middle mx-1 animate-in fade-in" />;
           } catch (e) {
             console.error("KaTeX inline math render error:", e);
             return <span key={index}>{part}</span>;
