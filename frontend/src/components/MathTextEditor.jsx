@@ -6,6 +6,7 @@ import 'mathlive';
 import DockedMathRibbon from './DockedMathRibbon';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
 import { API_URL } from '../config/api';
+import { supabase } from '../config/supabase';
 
 /**
  * Strip leading \displaystyle when reading LaTeX back so stored DB text stays clean.
@@ -349,8 +350,22 @@ export default function MathTextEditor({
       const uploadPromise = axios.post(`${API_URL}/api/admin/upload-image`, {
         base64Data,
         filename: `pasted_formula_${Date.now()}.png`
-      }).then(res => res.data?.publicUrl).catch(upErr => {
+      }).then(res => res.data?.publicUrl).catch(async (upErr) => {
         console.warn('[MathTextEditor] Image upload warning:', upErr.message);
+        if (supabase) {
+          try {
+            const blob = await (await fetch(base64Data)).blob();
+            const fileName = `${Date.now()}_formula.png`;
+            const filePath = `questions/${fileName}`;
+            const { error: upErr2 } = await supabase.storage.from('question-assets').upload(filePath, blob);
+            if (!upErr2) {
+              const { data } = supabase.storage.from('question-assets').getPublicUrl(filePath);
+              return data?.publicUrl;
+            }
+          } catch (e) {
+            console.warn('[MathTextEditor] Supabase direct upload fallback error:', e.message);
+          }
+        }
         return null;
       });
 
@@ -514,6 +529,13 @@ export default function MathTextEditor({
         console.warn('[MathTextEditor] resolve-word-math error:', err.message);
         if (placeholderSpan.parentNode) {
           placeholderSpan.parentNode.removeChild(placeholderSpan);
+        }
+        // If server resolution fails (e.g. deployed static site or local path limitation),
+        // fall back immediately to client-side extraction so the paste does not get dropped!
+        const fallbackNormalized = normalizePastedMath(plainText, htmlText, { mode: 'rich' });
+        if (fallbackNormalized && fallbackNormalized.trim().length > 0) {
+          insertNormalizedAtCaret(fallbackNormalized);
+          return;
         }
       }
     }
@@ -695,6 +717,12 @@ export default function MathTextEditor({
         }
       } catch (err) {
         console.warn('[MathTextEditor:option] resolve-word-math error:', err.message);
+        // Fall back to client-side extraction so option paste never gets dropped
+        const fallbackNormalized = normalizePastedMath(plainText, htmlText, { mode: 'option' });
+        if (fallbackNormalized && fallbackNormalized.trim().length > 0) {
+          applyOptionValue(fallbackNormalized);
+          return;
+        }
       } finally {
         setIsTranscribing(false);
       }

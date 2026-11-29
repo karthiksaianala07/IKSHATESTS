@@ -6,7 +6,7 @@ import { normalizeLatexDelimiters, convertUnicodeMathToLatex } from '../utils/ma
 // Preprocessor to detect math formulas that are not wrapped in $ and wrap them.
 function autoWrapMath(text) {
   if (!text) return text;
-  
+
   // 1. Normalize LaTeX delimiters (\(..\) -> $..$, \[..\] -> $$..$$)
   let normalized = normalizeLatexDelimiters(text);
 
@@ -33,24 +33,24 @@ function autoWrapMath(text) {
   if (!hasStopWord && (trimmed.startsWith('\\') || /\\(?:frac|sqrt|vec|lim|sum|int|pm|times|to|infty|displaystyle)\b/.test(trimmed))) {
     return `$${trimmed}$`;
   }
-  
+
   // Split by existing math blocks ($ or $$) so we don't modify them
   const parts = normalized.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
-  
+
   const processedParts = parts.map((part, idx) => {
     // If it's already a math block, keep it as is
     if (idx % 2 === 1) return part;
-    
+
     // Contiguous token-based math scanner
     // Split text into tokens: commands, words, symbols, spaces
     const tokenRegex = /(\\[a-zA-Z]+|[a-zA-Z]+|[0-9+=\-<>/*.,()\[\]!|':]+|\s+|.)/g;
     const tokens = part.match(tokenRegex) || [];
-    
+
     const isMathKeyword = (word) => {
       const keywords = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lim', 'min', 'max', 'deg', 'exp', 'det', 'div', 'grad', 'curl']);
       return keywords.has(word.toLowerCase());
     };
-    
+
     const isMathCompatible = (token, depth) => {
       if (depth > 0) return true; // Inside {...}, everything belongs to the LaTeX command argument
       if (/^\s+$/.test(token)) return true;
@@ -63,13 +63,13 @@ function autoWrapMath(text) {
       if (/^[\^_\\{}]$/.test(token)) return true;
       return false;
     };
-    
+
     const isMathTrigger = (token) => {
       if (token.startsWith('\\') && token !== '\\n' && token !== '\\t' && token !== '\\r') return true;
       if (/^[\^_]$/.test(token)) return true;
       return false;
     };
-    
+
     const blocks = [];
     let i = 0;
     while (i < tokens.length) {
@@ -89,9 +89,9 @@ function autoWrapMath(text) {
           }
           j++;
         }
-        
+
         const blockTokens = tokens.slice(i, j);
-        
+
         let startIdx = 0;
         while (startIdx < blockTokens.length && /^\s+$/.test(blockTokens[startIdx])) {
           startIdx++;
@@ -100,10 +100,10 @@ function autoWrapMath(text) {
         while (endIdx > startIdx && /^\s+$/.test(blockTokens[endIdx - 1])) {
           endIdx--;
         }
-        
+
         const trimmedBlock = blockTokens.slice(startIdx, endIdx);
         const trimmedHasTrigger = trimmedBlock.some(t => isMathTrigger(t));
-        
+
         if (trimmedHasTrigger && trimmedBlock.length > 0) {
           for (let k = 0; k < startIdx; k++) {
             blocks.push(blockTokens[k]);
@@ -124,10 +124,10 @@ function autoWrapMath(text) {
         i++;
       }
     }
-    
+
     return blocks.join('');
   });
-  
+
   return processedParts.join('');
 }
 
@@ -179,7 +179,7 @@ export default function LatexRenderer({ text = '', className = '' }) {
             return <span key={index}>{part}</span>;
           }
         }
-        
+
         // Render raw text with line breaks preserved
         return (
           <span key={index}>

@@ -1461,7 +1461,22 @@ export function autoDetectAndWrapLatex(text) {
               'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lim', 'exp', 'det', 'max', 'min', 'deg',
               'sup', 'inf', 'dx', 'dy', 'dt', 'dz', 'dr', 'dp', 'dq', 'dv', 'dw'
             ]);
-            return mathFns.has(lower);
+            if (mathFns.has(lower)) return true;
+
+            // Chemical symbols, states of matter, equilibrium/reaction constants & physical units
+            const chemAndUnitTerms = new Set([
+              'zn', 'ag', 'cu', 'fe', 'na', 'cl', 'br', 'al', 'ca', 'mg', 'pb', 'hg', 'ni', 'pt', 'au', 'mn', 'cr', 'sn', 'ba', 'si',
+              'he', 'ne', 'ar', 'kr', 'xe', 'rn', 'nh', 'no', 'so', 'co', 'oh', 'ch', 'h2o', 'co2', 'so2', 'so4', 'no3', 'po4', 'h2s', 'h2se', 'nh3',
+              'aq', 'atm', 'mol', 'kp', 'kc', 'ka', 'kb', 'ksp', 'ph', 'poh', 'kj', 'cal', 'kcal', 'ev', 'nm', 'pm'
+            ]);
+            if (chemAndUnitTerms.has(lower)) return isAdjacentMathToken(tokIdx) || braceDepthAt[tokIdx] > 0;
+
+            // Any capitalized element symbol or formula fragment (e.g. Ag, Zn, Fe, Cu, Ca) adjacent to formula tokens
+            if (/^[A-Z][a-z]?$/.test(t) || /^[A-Z][a-z]?[0-9]*[A-Z]?[a-z]?[0-9]*$/.test(t)) {
+              return isAdjacentMathToken(tokIdx) || braceDepthAt[tokIdx] > 0;
+            }
+
+            return false;
           };
 
           const isMathCompatible = (t, tokIdx) => {

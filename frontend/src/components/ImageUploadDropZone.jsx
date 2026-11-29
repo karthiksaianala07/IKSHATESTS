@@ -155,13 +155,14 @@ export default function ImageUploadDropZone({
     }
   }, [disabled, isUploading, uploadFile]);
 
-  // Listen to paste events when mouse is hovered over this dropzone or focused
+  // Listen to paste events when mouse is hovered over this dropzone or when it has focus
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
     const onGlobalPaste = (e) => {
-      if (isHovered && !disabled && !isUploading) {
+      const isFocused = el === document.activeElement || el.contains(document.activeElement);
+      if ((isHovered || isFocused) && !disabled && !isUploading) {
         handlePaste(e);
       }
     };
