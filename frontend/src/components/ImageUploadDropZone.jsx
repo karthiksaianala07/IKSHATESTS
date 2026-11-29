@@ -1,6 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import axios from 'axios';
-import { API_URL } from '../config/api';
 import { supabase } from '../config/supabase';
 
 /**
@@ -39,23 +37,8 @@ export default function ImageUploadDropZone({
     try {
       let publicUrl = null;
 
-      // 1. Try uploading via backend server with service role
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-        const res = await axios.post(`${API_URL}/api/admin/upload-image`, formData, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-          timeout: 20000
-        });
-        if (res.data?.publicUrl) {
-          publicUrl = res.data.publicUrl;
-        }
-      } catch (backendErr) {
-        console.warn('[ImageDropZone] Backend upload failed, attempting Supabase fallback:', backendErr.message);
-      }
-
-      // 2. Direct Supabase storage fallback
-      if (!publicUrl && supabase) {
+      // Always use direct Supabase upload (no backend dependency on deployed static site)
+      if (supabase) {
         const fileExt = file.name ? file.name.split('.').pop() : 'png';
         const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}.${fileExt}`;
         const filePath = `questions/${fileName}`;

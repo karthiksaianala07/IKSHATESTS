@@ -1,11 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import axios from 'axios';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import 'mathlive';
 import DockedMathRibbon from './DockedMathRibbon';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
-import { API_URL } from '../config/api';
 import { supabase } from '../config/supabase';
 
 /**
@@ -346,54 +344,29 @@ export default function MathTextEditor({
     const runWithBase64 = async (base64Data) => {
       let finalUrl = base64Data;
 
-      // Kick off upload and OCR in parallel for fast formula recognition
-      const uploadPromise = axios.post(`${API_URL}/api/admin/upload-image`, {
-        base64Data,
-        filename: `pasted_formula_${Date.now()}.png`
-      }).then(res => res.data?.publicUrl).catch(async (upErr) => {
-        console.warn('[MathTextEditor] Image upload warning:', upErr.message);
-        if (supabase) {
-          try {
-            const blob = await (await fetch(base64Data)).blob();
-            const fileName = `${Date.now()}_formula.png`;
-            const filePath = `questions/${fileName}`;
-            const { error: upErr2 } = await supabase.storage.from('question-assets').upload(filePath, blob);
-            if (!upErr2) {
-              const { data } = supabase.storage.from('question-assets').getPublicUrl(filePath);
-              return data?.publicUrl;
-            }
-          } catch (e) {
-            console.warn('[MathTextEditor] Supabase direct upload fallback error:', e.message);
+      // Upload directly to Supabase storage (no backend dependency)
+      if (supabase) {
+        try {
+          const blob = await (await fetch(base64Data)).blob();
+          const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}_formula.png`;
+          const filePath = `questions/${fileName}`;
+          const { error: upErr } = await supabase.storage.from('question-assets').upload(filePath, blob);
+          if (!upErr) {
+            const { data } = supabase.storage.from('question-assets').getPublicUrl(filePath);
+            if (data?.publicUrl) finalUrl = data.publicUrl;
+          } else {
+            console.warn('[MathTextEditor] Supabase upload error:', upErr.message);
           }
+        } catch (e) {
+          console.warn('[MathTextEditor] Supabase upload exception:', e.message);
         }
-        return null;
-      });
-
-      let transcribedLatex = null;
-      try {
-        const ocrRes = await axios.post(
-          `${API_URL}/api/admin/ocr-formula`,
-          { image: base64Data },
-          { timeout: 3500 }
-        );
-        if (ocrRes.data?.success && ocrRes.data?.latex) {
-          transcribedLatex = ocrRes.data.latex.trim();
-        }
-      } catch (ocrErr) {
-        console.warn('[MathTextEditor] Fast OCR timeout or skipped:', ocrErr.message);
       }
 
-      const uploadedUrl = await uploadPromise;
-      if (uploadedUrl) finalUrl = uploadedUrl;
-
-      if (transcribedLatex) {
-        onSuccessLatex(transcribedLatex, finalUrl);
-      } else {
-        if (typeof onImagePasted === 'function') {
-          onImagePasted(finalUrl);
-        }
-        onFallbackUrl(finalUrl);
+      // No OCR on deployed static site — just insert the image URL
+      if (typeof onImagePasted === 'function') {
+        onImagePasted(finalUrl);
       }
+      onFallbackUrl(finalUrl);
     };
 
     if (imgSource.dataUrl) {
@@ -491,52 +464,14 @@ export default function MathTextEditor({
         (htmlText.includes('xmlns:v="urn:schemas-microsoft-com:vml"') && htmlText.includes('<v:imagedata')));
 
     if (hasWordMathImages) {
+      // Client-side only: extract plain text + normalise. No backend call needed.
       e.preventDefault();
       e.stopPropagation();
       saveSelection();
-
-      const editor = editorRef.current;
-      const doc = editor?.ownerDocument || document;
-      const placeholderSpan = doc.createElement('span');
-      placeholderSpan.textContent = ' ⏳ [Processing Word Formulas...] ';
-      placeholderSpan.className = 'text-amber-300 text-xs font-mono';
-
-      const sel = window.getSelection();
-      if (savedRangeRef.current && editor?.contains(savedRangeRef.current.commonAncestorContainer)) {
-        savedRangeRef.current.deleteContents();
-        savedRangeRef.current.insertNode(placeholderSpan);
-      } else {
-        editor?.appendChild(placeholderSpan);
-      }
-
-      try {
-        const res = await axios.post(`${API_URL}/api/admin/resolve-word-math`, {
-          htmlText,
-          plainText
-        }, { timeout: 30000 });
-
-        if (placeholderSpan.parentNode) {
-          placeholderSpan.parentNode.removeChild(placeholderSpan);
-        }
-
-        const resolvedHtml = res.data?.resolvedHtml || htmlText;
-        const normalized = normalizePastedMath(plainText, resolvedHtml, { mode: 'rich' });
-        if (normalized && normalized.trim().length > 0) {
-          insertNormalizedAtCaret(normalized);
-          return;
-        }
-      } catch (err) {
-        console.warn('[MathTextEditor] resolve-word-math error:', err.message);
-        if (placeholderSpan.parentNode) {
-          placeholderSpan.parentNode.removeChild(placeholderSpan);
-        }
-        // If server resolution fails (e.g. deployed static site or local path limitation),
-        // fall back immediately to client-side extraction so the paste does not get dropped!
-        const fallbackNormalized = normalizePastedMath(plainText, htmlText, { mode: 'rich' });
-        if (fallbackNormalized && fallbackNormalized.trim().length > 0) {
-          insertNormalizedAtCaret(fallbackNormalized);
-          return;
-        }
+      const normalized = normalizePastedMath(plainText, htmlText, { mode: 'rich' });
+      if (normalized && normalized.trim().length > 0) {
+        insertNormalizedAtCaret(normalized);
+        return;
       }
     }
 
@@ -696,35 +631,15 @@ export default function MathTextEditor({
       onChange(clean);
     };
 
-    // 1. MathType OLE / WMF Word graphics
+    // 1. MathType OLE / WMF Word graphics — client-side only, no backend call
     if (hasWordMathImages) {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation?.();
-      setIsTranscribing(true);
-
-      try {
-        const res = await axios.post(`${API_URL}/api/admin/resolve-word-math`, {
-          htmlText,
-          plainText
-        }, { timeout: 30000 });
-
-        const resolvedHtml = res.data?.resolvedHtml || htmlText;
-        const normalized = normalizePastedMath(plainText, resolvedHtml, { mode: 'option' });
-        if (normalized && normalized.trim().length > 0) {
-          applyOptionValue(normalized);
-          return;
-        }
-      } catch (err) {
-        console.warn('[MathTextEditor:option] resolve-word-math error:', err.message);
-        // Fall back to client-side extraction so option paste never gets dropped
-        const fallbackNormalized = normalizePastedMath(plainText, htmlText, { mode: 'option' });
-        if (fallbackNormalized && fallbackNormalized.trim().length > 0) {
-          applyOptionValue(fallbackNormalized);
-          return;
-        }
-      } finally {
-        setIsTranscribing(false);
+      const normalized = normalizePastedMath(plainText, htmlText, { mode: 'option' });
+      if (normalized && normalized.trim().length > 0) {
+        applyOptionValue(normalized);
+        return;
       }
     }
 
