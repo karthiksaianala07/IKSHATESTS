@@ -5,7 +5,7 @@ import { Button } from '../components/Button';
 import axios from 'axios';
 import { API_URL } from '../config/api';
 import { useAuth } from '../context/AuthContext';
-import LatexRenderer from '../components/LatexRenderer';
+import LatexRenderer from '../components/LatexRenderView';
 import { useIsMobile } from '../utils/device';
 import { checkAnswer, normalizeOptionLetter } from '../utils/answerEvaluation';
 import QuestionStatusIcon from '../components/QuestionStatusIcon';

@@ -15,6 +15,24 @@ function autoWrapMath(text) {
 
   // Normalize newline literals safely without touching LaTeX commands starting with \n
   normalized = normalized.replace(/\\n(?![a-z])|\\n(?=(?:[ivx]+|[a-d])\))/g, '\n');
+
+  const trimmed = normalized.trim();
+  if ((trimmed.startsWith('$') && trimmed.endsWith('$')) || (trimmed.startsWith('$$') && trimmed.endsWith('$$'))) {
+    return normalized;
+  }
+
+  const stopWords = new Set([
+    'be', 'is', 'of', 'in', 'at', 'to', 'or', 'by', 'if', 'an', 'on', 'as', 'so', 'do', 'no', 'we', 'he', 'it', 'me', 'my', 'us', 'go',
+    'the', 'and', 'for', 'but', 'yet', 'nor', 'all', 'any', 'are', 'was', 'were', 'has', 'had', 'have', 'out', 'our', 'his', 'her', 'its',
+    'not', 'can', 'may', 'new', 'old', 'one', 'two', 'few', 'who', 'how', 'why', 'she', 'him', 'you', 'then', 'than', 'this', 'that', 'with'
+  ]);
+
+  // If the whole string is an unwrapped pure LaTeX formula (e.g. from an Option box), wrap it completely
+  const words = trimmed.toLowerCase().match(/\b[a-z]{2,}\b/g) || [];
+  const hasStopWord = words.some(w => stopWords.has(w));
+  if (!hasStopWord && (trimmed.startsWith('\\') || /\\(?:frac|sqrt|vec|lim|sum|int|pm|times|to|infty|displaystyle)\b/.test(trimmed))) {
+    return `$${trimmed}$`;
+  }
   
   // Split by existing math blocks ($ or $$) so we don't modify them
   const parts = normalized.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
@@ -25,7 +43,7 @@ function autoWrapMath(text) {
     
     // Contiguous token-based math scanner
     // Split text into tokens: commands, words, symbols, spaces
-    const tokenRegex = /(\\[a-zA-Z]+|[a-zA-Z]+|[0-9+=\-<>/*.,()\[\]]+|\s+|.)/g;
+    const tokenRegex = /(\\[a-zA-Z]+|[a-zA-Z]+|[0-9+=\-<>/*.,()\[\]!|':]+|\s+|.)/g;
     const tokens = part.match(tokenRegex) || [];
     
     const isMathKeyword = (word) => {
@@ -33,15 +51,10 @@ function autoWrapMath(text) {
       return keywords.has(word.toLowerCase());
     };
     
-    const stopWords = new Set([
-      'be', 'is', 'of', 'in', 'at', 'to', 'or', 'by', 'if', 'an', 'on', 'as', 'so', 'do', 'no', 'we', 'he', 'it', 'me', 'my', 'us', 'go',
-      'the', 'and', 'for', 'but', 'yet', 'nor', 'all', 'any', 'are', 'was', 'were', 'has', 'had', 'have', 'out', 'our', 'his', 'her', 'its',
-      'not', 'can', 'may', 'new', 'old', 'one', 'two', 'few', 'who', 'how', 'why', 'she', 'him', 'you', 'then', 'than', 'this', 'that', 'with'
-    ]);
-    
-    const isMathCompatible = (token) => {
+    const isMathCompatible = (token, depth) => {
+      if (depth > 0) return true; // Inside {...}, everything belongs to the LaTeX command argument
       if (/^\s+$/.test(token)) return true;
-      if (/^[0-9+=\-<>/*.,()\[\]]+$/.test(token)) return true;
+      if (/^[0-9+=\-<>/*.,()\[\]!|':]+$/.test(token)) return true;
       if (token.startsWith('\\')) return true;
       if (/^[a-zA-Z]+$/.test(token)) {
         const lower = token.toLowerCase();
@@ -57,59 +70,62 @@ function autoWrapMath(text) {
       return false;
     };
     
-    const tokenInfos = tokens.map(t => ({
-      text: t,
-      isCompatible: isMathCompatible(t),
-      isTrigger: isMathTrigger(t)
-    }));
-    
     const blocks = [];
     let i = 0;
-    while (i < tokenInfos.length) {
-      if (tokenInfos[i].isCompatible) {
+    while (i < tokens.length) {
+      if (isMathCompatible(tokens[i], 0)) {
         let j = i;
         let hasTrigger = false;
-        while (j < tokenInfos.length && tokenInfos[j].isCompatible) {
-          if (tokenInfos[j].isTrigger) hasTrigger = true;
+        let braceDepth = 0;
+        while (j < tokens.length) {
+          const t = tokens[j];
+          if (t === '{') braceDepth++;
+          else if (t === '}' && braceDepth > 0) braceDepth--;
+
+          if (isMathTrigger(t)) hasTrigger = true;
+
+          if (!isMathCompatible(t, braceDepth) && braceDepth === 0) {
+            break;
+          }
           j++;
         }
         
-        const blockTokens = tokenInfos.slice(i, j);
+        const blockTokens = tokens.slice(i, j);
         
         let startIdx = 0;
-        while (startIdx < blockTokens.length && /^\s+$/.test(blockTokens[startIdx].text)) {
+        while (startIdx < blockTokens.length && /^\s+$/.test(blockTokens[startIdx])) {
           startIdx++;
         }
         let endIdx = blockTokens.length;
-        while (endIdx > startIdx && /^\s+$/.test(blockTokens[endIdx - 1].text)) {
+        while (endIdx > startIdx && /^\s+$/.test(blockTokens[endIdx - 1])) {
           endIdx--;
         }
         
         const trimmedBlock = blockTokens.slice(startIdx, endIdx);
-        const trimmedHasTrigger = trimmedBlock.some(t => t.isTrigger);
+        const trimmedHasTrigger = trimmedBlock.some(t => isMathTrigger(t));
         
         if (trimmedHasTrigger && trimmedBlock.length > 0) {
           for (let k = 0; k < startIdx; k++) {
-            blocks.push({ text: blockTokens[k].text, isMath: false });
+            blocks.push(blockTokens[k]);
           }
-          const mathText = trimmedBlock.map(t => t.text).join('');
-          blocks.push({ text: `$${mathText}$`, isMath: true });
+          const mathText = trimmedBlock.join('');
+          blocks.push(`$${mathText}$`);
           for (let k = endIdx; k < blockTokens.length; k++) {
-            blocks.push({ text: blockTokens[k].text, isMath: false });
+            blocks.push(blockTokens[k]);
           }
         } else {
           for (let k = i; k < j; k++) {
-            blocks.push({ text: tokenInfos[k].text, isMath: false });
+            blocks.push(tokens[k]);
           }
         }
         i = j;
       } else {
-        blocks.push({ text: tokenInfos[i].text, isMath: false });
+        blocks.push(tokens[i]);
         i++;
       }
     }
     
-    return blocks.map(b => b.text).join('');
+    return blocks.join('');
   });
   
   return processedParts.join('');
@@ -122,6 +138,8 @@ function cleanLatexForKatex(latex) {
   // KaTeX supports 'aligned' instead of top-level 'align'
   cleaned = cleaned.replace(/\\begin\{align\*?\}/g, '\\begin{aligned}');
   cleaned = cleaned.replace(/\\end\{align\*?\}/g, '\\end{aligned}');
+  // Ensure math function operators have leading backslash: lim_{...} -> \lim_{...}
+  cleaned = cleaned.replace(/(?<!\\)\b(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)\b(?=\s*[_^(])/g, '\\$1');
   return cleaned;
 }
 

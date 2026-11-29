@@ -5,7 +5,7 @@ import axios from 'axios';
 import { API_URL } from '../config/api';
 import { CutoffGauge } from '../components/CutoffGauge';
 import { ReattemptModal } from '../components/ReattemptModal';
-import LatexRenderer from '../components/LatexRenderer';
+import LatexRenderer from '../components/LatexRenderView';
 import { checkAnswer, normalizeOptionLetter } from '../utils/answerEvaluation';
 
 export default function Dashboard() {

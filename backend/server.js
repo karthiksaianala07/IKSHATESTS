@@ -6,6 +6,10 @@ const { GoogleGenAI } = require('@google/genai');
 const OpenAI = require('openai');
 const mammoth = require('mammoth');
 const { supabaseAdmin } = require('./config/supabase');
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const cp = require('child_process');
 
 const upload = multer({ storage: multer.memoryStorage() });
 let ai = null;
@@ -34,15 +38,15 @@ app.use(cors({
   origin: function (origin, callback) {
     // Allow requests with no origin (like mobile apps, curl, server-to-server)
     if (!origin) return callback(null, true);
-    
+
     if (allowedOrigins.includes(origin)) {
       return callback(null, true);
     }
 
     // Dynamically permit onrender.com, vercel.app, netlify.app subdomains
     if (
-      origin.endsWith('.onrender.com') || 
-      origin.endsWith('.vercel.app') || 
+      origin.endsWith('.onrender.com') ||
+      origin.endsWith('.vercel.app') ||
       origin.endsWith('.netlify.app')
     ) {
       return callback(null, true);
@@ -129,7 +133,7 @@ app.get('/api/tests', async (req, res) => {
 app.get('/api/tests/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     // First, try to find the test metadata
     const { data: test, error: testError } = await supabaseAdmin
       .from('tests')
@@ -144,9 +148,9 @@ app.get('/api/tests/:id', async (req, res) => {
         .select('*')
         .limit(1)
         .single();
-      
+
       if (!fallbackTest) return res.status(404).json({ error: "No tests found in database." });
-      
+
       const { data: questions } = await supabaseAdmin
         .from('questions')
         .select('*')
@@ -183,10 +187,10 @@ app.get('/api/admin/stats', async (req, res) => {
     // Real-time counts from the database
     const { count: studentCount } = await supabaseAdmin.from('profiles').select('*', { count: 'exact', head: true }).eq('role', 'student');
     const { count: testCount } = await supabaseAdmin.from('submissions').select('*', { count: 'exact', head: true });
-    
+
     // Calculate average score
     const { data: subData } = await supabaseAdmin.from('submissions').select('score');
-    const avgScore = subData.length > 0 
+    const avgScore = subData.length > 0
       ? Math.round(subData.reduce((acc, curr) => acc + curr.score, 0) / subData.length)
       : 0;
 
@@ -223,7 +227,7 @@ app.get('/api/seb/config', (req, res) => {
     origin += '/';
   }
   const targetUrl = testId ? `${origin}test/${testId}` : origin;
-  
+
   // Generate a standard unencrypted plist XML for SEB
   // Note: All keys inside the <dict> block MUST be sorted alphabetically for SEB to parse them correctly.
   const sebConfigXml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -262,9 +266,9 @@ app.get('/api/seb/config', (req, res) => {
 app.post('/api/submissions', async (req, res) => {
   try {
     const { testId, userId, email, score, correctCount, wrongCount, skippedCount, answers, proctoring } = req.body;
-    
+
     console.log(`[SUBMISSION] Received test submission for ${email || 'Anonymous'}, Score: ${score}`);
-    
+
     let profileId = userId;
     if (!profileId) {
       // Find matching profile
@@ -285,7 +289,7 @@ app.post('/api/submissions', async (req, res) => {
         profileId = anyProfile ? anyProfile.id : null;
       }
     }
-    
+
     let submissionResult = null;
     if (profileId) {
       const { data, error } = await supabaseAdmin
@@ -297,21 +301,21 @@ app.post('/api/submissions', async (req, res) => {
           correct_count: correctCount,
           wrong_count: wrongCount,
           skipped_count: skippedCount,
-          answers: { 
+          answers: {
             responses: answers,
             proctoring: proctoring || {}
           }
         })
         .select()
         .single();
-        
+
       if (error) {
         console.error("[SUBMISSION_DB_ERROR]", error.message);
       } else {
         submissionResult = data;
       }
     }
-    
+
     // Log violations to Exambot
     if (proctoring && proctoring.violations && proctoring.violations.length > 0) {
       const { data: test } = await supabaseAdmin
@@ -319,9 +323,9 @@ app.post('/api/submissions', async (req, res) => {
         .select('title')
         .eq('id', testId)
         .single();
-        
+
       const testTitle = test ? test.title : "Mock Exam";
-      
+
       proctoring.violations.forEach(v => {
         exambotViolations.unshift({
           id: exambotViolations.length + 1,
@@ -333,7 +337,7 @@ app.post('/api/submissions', async (req, res) => {
         });
       });
     }
-    
+
     res.json({ success: true, submission: submissionResult });
   } catch (err) {
     console.error("[SUBMISSION_POST_ERROR]", err.message);
@@ -355,7 +359,7 @@ app.get('/api/admin/questions', async (req, res) => {
     if (paginate === 'true') {
       const pageNum = parseInt(page) || 1;
       const limitNum = parseInt(limit) || 10;
-      
+
       let query = supabaseAdmin
         .from('questions')
         .select('*', { count: 'exact' });
@@ -464,7 +468,7 @@ function sanitizeMathText(text) {
 app.post('/api/admin/questions', async (req, res) => {
   try {
     const payload = req.body;
-    
+
     // Fetch default test if test_id is not provided
     const { data: test, error: testError } = await supabaseAdmin.from('tests').select('id').limit(1).single();
     if (testError || !test) {
@@ -543,7 +547,7 @@ app.post('/api/admin/questions', async (req, res) => {
       if (error) throw error;
       result = data;
     }
-    
+
     res.json({ success: true, result });
   } catch (err) {
     console.error("[ADD_QUESTION_ERROR]", err.message);
@@ -638,7 +642,7 @@ app.get('/api/admin/tests', async (req, res) => {
       .select('*, questions(id)')
       .order('created_at', { ascending: false });
     if (error) throw error;
-    
+
     // Map questions array to a count and normalize status
     const testsWithCount = (data || []).map(t => {
       const isDraft = t.status === 'draft' || t.status === 'staged' || (t.category && t.category.includes('__draft'));
@@ -650,7 +654,7 @@ app.get('/api/admin/tests', async (req, res) => {
         question_count: t.questions ? t.questions.length : 0
       };
     });
-    
+
     res.json(testsWithCount);
   } catch (err) {
     console.error("[GET_ADMIN_TESTS_ERROR]", err.message);
@@ -846,10 +850,10 @@ app.post('/api/auth/resolve-identifier', async (req, res) => {
       }
 
       if (adminProfile && adminProfile.email) {
-        const isSuperAdmin = adminProfile.is_super_admin || 
-                             adminProfile.email?.toLowerCase() === 'karthiksaianala@gmail.com' ||
-                             adminProfile.user_id?.toUpperCase() === 'DBA';
-        
+        const isSuperAdmin = adminProfile.is_super_admin ||
+          adminProfile.email?.toLowerCase() === 'karthiksaianala@gmail.com' ||
+          adminProfile.user_id?.toUpperCase() === 'DBA';
+
         // Resolve tenant details
         let tenant = null;
         if (adminProfile.institution_id) {
@@ -910,7 +914,7 @@ app.post('/api/auth/resolve-identifier', async (req, res) => {
 
     if (profile && profile.email) {
       const isAdmin = profile.role === 'admin' || profile.email.toLowerCase() === 'karthiksaianala@gmail.com';
-      
+
       // Resolve tenant for student
       let tenant = null;
       if (profile.institution_id) {
@@ -1079,8 +1083,8 @@ app.post('/api/admin/students', async (req, res) => {
     const cleanBatch = batchName ? batchName.trim() : 'General';
 
     // Auto-generate institutional email if custom email is not provided
-    const cleanEmail = (email && email.trim()) 
-      ? email.trim().toLowerCase() 
+    const cleanEmail = (email && email.trim())
+      ? email.trim().toLowerCase()
       : `${cleanUserId.toLowerCase().replace(/[^a-z0-9]/g, '')}@ikshatests.com`;
 
     // Check if user_id or email already exists in profiles
@@ -1219,9 +1223,9 @@ app.post('/api/admin/students/:id/reset-password', async (req, res) => {
     if (!targetAuthId) {
       const targetSearch = (email || id || userId || '').toLowerCase();
       const { data: authList } = await supabaseAdmin.auth.admin.listUsers();
-      const foundUser = (authList?.users || []).find(u => 
-        u.id === id || 
-        u.email?.toLowerCase() === targetSearch || 
+      const foundUser = (authList?.users || []).find(u =>
+        u.id === id ||
+        u.email?.toLowerCase() === targetSearch ||
         u.user_metadata?.user_id?.toLowerCase() === targetSearch
       );
       if (foundUser) {
@@ -1258,7 +1262,7 @@ app.post('/api/admin/students/:id/reset-password', async (req, res) => {
 app.delete('/api/admin/students/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     let targetAuthId = id;
     const isUuid = id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
     if (!isUuid) {
@@ -1691,7 +1695,7 @@ INSTRUCTIONS FOR DIAGRAM AND IMAGE DETECTION:
           } catch (err) {
             console.warn(`[EXTRACT_PDF] Page ${idx + 1}/${images.length} - Model ${modelName} failed:`, err.message);
             lastError = err;
-            
+
             if (err.message?.includes('PerDay') || (err.message?.includes('quota') && err.message?.includes('exceeded'))) {
               console.log(`[EXTRACT_PDF] Daily quota reached for ${modelName}. Switching immediately to next model...`);
               break;
@@ -1837,7 +1841,7 @@ INSTRUCTIONS FOR DIAGRAM AND IMAGE DETECTION:
 
         if (qNum && allAnswers[qNum]) {
           const ansVal = String(allAnswers[qNum]).trim();
-          
+
           if (q.type?.toLowerCase() === 'mcq') {
             let mappedIndex = null;
             if (/^[1-4]$/.test(ansVal)) {
@@ -1845,7 +1849,7 @@ INSTRUCTIONS FOR DIAGRAM AND IMAGE DETECTION:
             } else if (/^[A-D]$/i.test(ansVal)) {
               mappedIndex = ansVal.toUpperCase().charCodeAt(0) - 65;
             }
-            
+
             if (mappedIndex !== null && mappedIndex >= 0 && mappedIndex < 4) {
               const optionsMap = ["Option A", "Option B", "Option C", "Option D"];
               q.correct_answer = optionsMap[mappedIndex];
@@ -1945,16 +1949,105 @@ app.post('/api/admin/upload-image', upload.single('file'), async (req, res) => {
   }
 });
 
-// 7.7.4B OCR a formula image into LaTeX (e.g. pasted from MathType, PageMaker, or Word)
+async function performFormulaOcr(base64Data, mimeType = 'image/png') {
+  const prompt = `You are an expert mathematical and scientific OCR system.
+Transcribe the exact mathematical equation, chemical formula, or scientific notation shown in this image into valid LaTeX.
+Rules:
+1. Return ONLY the LaTeX code wrapped in $...$ (or $$...$$ for display formulas).
+2. Do not include markdown code blocks like \`\`\`latex or \`\`\`.
+3. Do not include any conversational text or explanation.
+4. If the formula has a horizontal fraction bar between numerator and denominator, format as \\frac{numerator}{denominator} (or \\left(\\frac{numerator}{denominator}\\right) if enclosed in parentheses). NEVER use matrices or vectors (\\begin{pmatrix}) for fractions!
+5. Chemical reactions and formulas:
+   - Use standard LaTeX notation, e.g., (NH_4)_2S(s), 2NH_3(g), H_2S(g), H_2O, etc.
+   - For equilibrium arrows, use \\rightleftharpoons or \\leftrightarrow or \\to or \\rightleftarrows as depicted.
+   - Retain phase labels like (s), (l), (g), (aq).
+   - Retain constants, units, and powers like K_{p1} = 9 \\times 10^{-3}\\text{ atm}^3.
+6. Greek letters: \\Delta for Δ, \\alpha, \\beta, etc. Subscripts use _{}, superscripts use ^{}.`;
+
+  const contents = [
+    { inlineData: { data: base64Data, mimeType } },
+    prompt
+  ];
+
+  const modelsToTry = [
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3.7-flash',
+    'gemini-3.1-flash-lite',
+    'gemini-2.5-flash'
+  ];
+
+  let latex = '';
+  if (ai) {
+    for (const model of modelsToTry) {
+      try {
+        const result = await Promise.race([
+          ai.models.generateContent({ model, contents }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 12000))
+        ]);
+        if (result && result.text) {
+          latex = result.text.trim();
+          break;
+        }
+      } catch (mErr) {
+        console.warn(`[OCR_FORMULA] Model ${model} skipped:`, mErr.message);
+      }
+    }
+  }
+
+  // Fast fallback to OpenAI gpt-4o-mini if Gemini failed or timed out
+  if (!latex && openaiClient) {
+    try {
+      console.log(`[OCR_FORMULA] Fast OpenAI gpt-4o-mini vision fallback...`);
+      const openAiRes = await Promise.race([
+        openaiClient.chat.completions.create({
+          model: "gpt-4o-mini",
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: prompt },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: `data:${mimeType};base64,${base64Data}`
+                  }
+                }
+              ]
+            }
+          ],
+          max_tokens: 300
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('OpenAI Timeout')), 12000))
+      ]);
+      if (openAiRes && openAiRes.choices && openAiRes.choices[0] && openAiRes.choices[0].message) {
+        latex = openAiRes.choices[0].message.content.trim();
+      }
+    } catch (oErr) {
+      console.warn(`[OCR_FORMULA] OpenAI fallback skipped:`, oErr.message);
+    }
+  }
+
+  if (!latex) return '';
+
+  latex = latex.replace(/```(?:latex|json|tex)?/g, '').replace(/```/g, '').trim();
+  if (latex.startsWith('\\[') && latex.endsWith('\\]')) {
+    latex = `$${latex.slice(2, -2).trim()}$`;
+  } else if (latex.startsWith('$$') && latex.endsWith('$$') && latex.length >= 4) {
+    latex = `$${latex.slice(2, -2).trim()}$`;
+  } else if (!latex.startsWith('$')) {
+    latex = `$${latex}$`;
+  }
+
+  return latex;
+}
+
+// 7.7.4B OCR a formula image into LaTeX
 app.post('/api/admin/ocr-formula', async (req, res) => {
   try {
     const { image } = req.body;
     if (!image) {
       return res.status(400).json({ error: "No image provided" });
-    }
-
-    if (!ai) {
-      return res.status(500).json({ error: "Gemini AI not configured" });
     }
 
     let mimeType = 'image/png';
@@ -1981,55 +2074,138 @@ app.post('/api/admin/ocr-formula', async (req, res) => {
       return res.status(400).json({ error: "Invalid image format" });
     }
 
-    const prompt = `You are an expert mathematical OCR system.
-Transcribe the exact mathematical equation or formula shown in this image into valid LaTeX.
-Rules:
-1. Return ONLY the LaTeX code wrapped in $...$ (or $$...$$ for display formulas).
-2. Do not include markdown code blocks like \`\`\`latex or \`\`\`.
-3. Do not include any conversational text or explanation.
-4. Ensure all fractions use \\frac{num}{den}, roots use \\sqrt{}, powers use ^{}, subscripts use _{}.`;
-
-    const contents = [
-      { inlineData: { data: base64Data, mimeType } },
-      prompt
-    ];
-
-    const modelsToTry = [
-      'gemini-2.5-flash',
-      'gemini-2.0-flash',
-      'gemini-1.5-flash',
-      'gemini-flash-latest'
-    ];
-
-    let latex = '';
-    for (const model of modelsToTry) {
-      try {
-        const result = await ai.models.generateContent({
-          model,
-          contents
-        });
-        if (result && result.text) {
-          latex = result.text.trim();
-          break;
-        }
-      } catch (mErr) {
-        console.warn(`[OCR_FORMULA] Model ${model} failed:`, mErr.message);
-      }
-    }
-
+    const latex = await performFormulaOcr(base64Data, mimeType);
     if (!latex) {
       return res.status(500).json({ error: "Could not transcribe formula from image" });
-    }
-
-    latex = latex.replace(/```(?:latex|json|tex)?/g, '').replace(/```/g, '').trim();
-    if (!latex.startsWith('$')) {
-      latex = `$${latex}$`;
     }
 
     return res.json({ success: true, latex });
   } catch (err) {
     console.error("[OCR_FORMULA_ERROR]", err.message);
     res.status(500).json({ error: err.message || "Failed to OCR formula image" });
+  }
+});
+
+// 7.7.4C Resolve Word MathType / WMF / OLE formulas embedded in clipboard HTML
+app.post('/api/admin/resolve-word-math', async (req, res) => {
+  try {
+    const { htmlText, plainText } = req.body;
+    if (!htmlText) {
+      return res.json({ success: false, resolvedHtml: htmlText || '' });
+    }
+
+    let modifiedHtml = htmlText;
+
+    // Match file:/// URLs pointing to images (e.g. clip_image001.wmz, .wmf, .png)
+    const fileSrcRegex = /file:\/\/\/([a-zA-Z]:[\\\/][^"'>\r\n]+)/gi;
+    const matches = Array.from(modifiedHtml.matchAll(fileSrcRegex));
+
+    // Deduplicate matches by fullUrl so each image is OCRed once
+    const uniqueMatches = [];
+    const seenUrls = new Set();
+    for (const match of matches) {
+      if (!seenUrls.has(match[0])) {
+        seenUrls.add(match[0]);
+        uniqueMatches.push(match);
+      }
+    }
+
+    // Process all unique formula images in PARALLEL
+    const ocrResults = await Promise.all(
+      uniqueMatches.map(async (match) => {
+        const fullUrl = match[0];
+        let rawPath = decodeURIComponent(match[1]).trim();
+        let localPath = rawPath.replace(/\//g, '\\');
+
+        if (!fs.existsSync(localPath)) {
+          return null;
+        }
+
+        try {
+          let pngB64 = '';
+          const ext = path.extname(localPath).toLowerCase();
+          if (ext === '.wmz' || ext === '.wmf') {
+            let wmfBytes = fs.readFileSync(localPath);
+            if (ext === '.wmz' || (wmfBytes[0] === 0x1f && wmfBytes[1] === 0x8b)) {
+              wmfBytes = zlib.gunzipSync(wmfBytes);
+            }
+            const b64 = wmfBytes.toString('base64');
+            const psScript = `
+              Add-Type -AssemblyName System.Drawing
+              $bytes = [Convert]::FromBase64String('${b64}')
+              $ms = New-Object System.IO.MemoryStream(,$bytes)
+              $mf = New-Object System.Drawing.Imaging.Metafile($ms)
+              $rawW = [Math]::Max(1, [int]$mf.Width)
+              $rawH = [Math]::Max(1, [int]$mf.Height)
+              $w = [Math]::Min(1400, [Math]::Max(400, $rawW * 2))
+              if ($rawW -gt 1400) { $w = 1400 }
+              $h = [Math]::Max(1, [int]($rawH * ($w / $rawW)))
+              if ($h -gt 600) {
+                $h = 600
+                $w = [Math]::Max(1, [int]($rawW * ($h / $rawH)))
+              }
+              $bmp = New-Object System.Drawing.Bitmap($w, $h)
+              $g = [System.Drawing.Graphics]::FromImage($bmp)
+              $g.Clear([System.Drawing.Color]::White)
+              $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+              $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+              $g.DrawImage($mf, 0, 0, $w, $h)
+              $out = New-Object System.IO.MemoryStream
+              $bmp.Save($out, [System.Drawing.Imaging.ImageFormat]::Png)
+              $g.Dispose()
+              $bmp.Dispose()
+              $mf.Dispose()
+              [Convert]::ToBase64String($out.ToArray())
+            `;
+            pngB64 = cp.execSync('powershell -NoProfile -Command "' + psScript.replace(/\r?\n/g, '; ') + '"', {
+              encoding: 'utf8',
+              maxBuffer: 10 * 1024 * 1024
+            }).trim();
+          } else if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') {
+            pngB64 = fs.readFileSync(localPath).toString('base64');
+          }
+
+          if (pngB64) {
+            const formulaLatex = await performFormulaOcr(pngB64, 'image/png');
+            if (formulaLatex) {
+              const cleanLatex = formulaLatex.replace(/^\$+|\$+$/g, '').trim();
+              return { fullUrl, cleanLatex };
+            }
+          }
+        } catch (procErr) {
+          console.warn('[RESOLVE_WORD_MATH] Failed to process image:', localPath, procErr.message);
+        }
+        return null;
+      })
+    );
+
+    // Replace all resolved formulas with clean LaTeX in modifiedHtml
+    const escapeReg = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    for (const res of ocrResults) {
+      if (!res || !res.cleanLatex) continue;
+      const { fullUrl, cleanLatex } = res;
+      const escapedUrl = escapeReg(fullUrl);
+
+      // Matches the entire Word VML shape construct:
+      // <!--[if gte vml 1]>...<v:shape>...src="fullUrl"...</v:shape>...<![endif]-->
+      // and optional <![if !vml]>...<![endif]> fallback raster image
+      // and optional <!--[if gte mso 9]>...<![endif]--> OLE object comment
+      const fullWordShapeRegex = new RegExp(
+        `(?:<!--\\[if\\s+gte\\s+vml[^\\]]*\\]>\\s*)?(?:<span[^>]*>\\s*)?<v:shape[^>]*>[\\s\\S]*?${escapedUrl}[\\s\\S]*?<\\/v:shape>(?:\\s*<\\/span>)?(?:\\s*<!\\[endif\\]-->)?(?:\\s*<!\\[if\\s+!vml[^\\]]*\\]>[\\s\\S]*?<!\\[endif\\]>)?(?:\\s*<!--\\[if\\s+gte\\s+mso[^\\]]*\\]>[\\s\\S]*?<!\\[endif\\]-->)?|<img[^>]*${escapedUrl}[^>]*>`,
+        'gi'
+      );
+
+      if (fullWordShapeRegex.test(modifiedHtml)) {
+        modifiedHtml = modifiedHtml.replace(fullWordShapeRegex, ` $${cleanLatex}$ `);
+      } else {
+        modifiedHtml = modifiedHtml.replace(fullUrl, ` $${cleanLatex}$ `);
+      }
+    }
+
+    return res.json({ success: true, resolvedHtml: modifiedHtml });
+  } catch (err) {
+    console.error('[RESOLVE_WORD_MATH_ERROR]', err.message);
+    return res.status(500).json({ error: err.message });
   }
 });
 
@@ -2157,7 +2333,7 @@ Return ONLY a valid JSON object matching this schema (do not include markdown fo
         } catch (err) {
           console.warn(`[EXTRACT_DOCX] Model ${modelName} failed:`, err.message);
           lastError = err;
-          
+
           if (err.message?.includes('PerDay') || (err.message?.includes('quota') && err.message?.includes('exceeded'))) {
             console.log(`[EXTRACT_DOCX] Daily quota reached for ${modelName}. Switching immediately to next model...`);
             break;
@@ -2429,7 +2605,7 @@ app.patch('/api/admin/tests/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { category, title, duration_minutes, scheduled_at, status } = req.body;
-    
+
     // Fetch existing test to determine current category and draft state
     const { data: currentTest, error: curErr } = await supabaseAdmin
       .from('tests')
@@ -2603,8 +2779,6 @@ app.post('/api/admin/migrate-categories', async (req, res) => {
 // ----------------------------------------------------
 // 7.14 Exam Series CRUD and Management System
 // ----------------------------------------------------
-const fs = require('fs');
-const path = require('path');
 const seriesFilePath = path.join(__dirname, 'custom_series.json');
 
 const DEFAULT_SERIES = [
@@ -2667,30 +2841,30 @@ function saveStoredSeries(seriesList) {
 app.get('/api/admin/series', async (req, res) => {
   try {
     const seriesList = getStoredSeries();
-    
+
     // Fetch all tests with questions count to aggregate per series
     const { data: tests, error } = await supabaseAdmin
       .from('tests')
       .select('id, category, duration_minutes, scheduled_at, questions(id)');
-    
+
     const allTests = tests || [];
-    
+
     const enhancedSeries = seriesList.map(s => {
       const matchingTests = allTests.filter(t => {
         if (!t.category) return false;
         const cat = t.category.toLowerCase();
         return cat.startsWith(`${s.key.toLowerCase()}-`) || cat === s.key.toLowerCase();
       });
-      
+
       const totalQuestions = matchingTests.reduce((acc, t) => acc + (t.questions ? t.questions.length : 0), 0);
-      
+
       return {
         ...s,
         testCount: matchingTests.length,
         questionCount: totalQuestions
       };
     });
-    
+
     res.json(enhancedSeries);
   } catch (err) {
     console.error('[GET_SERIES_ERROR]', err.message);
@@ -2705,14 +2879,14 @@ app.post('/api/admin/series', async (req, res) => {
     if (!title || !key) {
       return res.status(400).json({ error: 'Series title and unique key are required.' });
     }
-    
+
     const currentList = getStoredSeries();
     const cleanKey = key.toLowerCase().trim().replace(/[^a-z0-9_-]/g, '-');
-    
+
     if (currentList.some(s => s.key === cleanKey)) {
       return res.status(409).json({ error: `An exam series with key "${cleanKey}" already exists.` });
     }
-    
+
     const newSeries = {
       id: `series-${Date.now()}`,
       key: cleanKey,
@@ -2729,10 +2903,10 @@ app.post('/api/admin/series', async (req, res) => {
         { id: 'chapter', label: 'Subject-wise Tests', icon: 'category' }
       ]
     };
-    
+
     currentList.push(newSeries);
     saveStoredSeries(currentList);
-    
+
     res.json({ success: true, series: newSeries });
   } catch (err) {
     console.error('[POST_SERIES_ERROR]', err.message);
@@ -2745,13 +2919,13 @@ app.patch('/api/admin/series/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { title, description, categoryType, icon, color, sections } = req.body;
-    
+
     const currentList = getStoredSeries();
     const idx = currentList.findIndex(s => s.id === id || s.key === id);
     if (idx === -1) {
       return res.status(404).json({ error: 'Exam series not found' });
     }
-    
+
     const existing = currentList[idx];
     const updated = {
       ...existing,
@@ -2762,10 +2936,10 @@ app.patch('/api/admin/series/:id', async (req, res) => {
       color: color !== undefined ? color : existing.color,
       sections: sections !== undefined ? sections : existing.sections
     };
-    
+
     currentList[idx] = updated;
     saveStoredSeries(currentList);
-    
+
     res.json({ success: true, series: updated });
   } catch (err) {
     console.error('[PATCH_SERIES_ERROR]', err.message);
@@ -2785,10 +2959,10 @@ app.delete('/api/admin/series/:id', async (req, res) => {
     if (target.isDefault) {
       return res.status(400).json({ error: 'Default core series (IIT JEE / NEET UG) cannot be deleted.' });
     }
-    
+
     const filtered = currentList.filter(s => s.id !== id && s.key !== id);
     saveStoredSeries(filtered);
-    
+
     res.json({ success: true });
   } catch (err) {
     console.error('[DELETE_SERIES_ERROR]', err.message);
@@ -2805,19 +2979,19 @@ app.get('/api/admin/tests/:id/full', async (req, res) => {
       .select('*')
       .or(`id.eq.${id},title.eq.${id}`)
       .single();
-      
+
     if (testError || !test) {
       return res.status(404).json({ error: 'Test not found' });
     }
-    
+
     const { data: questions, error: qError } = await supabaseAdmin
       .from('questions')
       .select('*')
       .eq('test_id', test.id)
       .order('created_at', { ascending: true });
-      
+
     if (qError) throw qError;
-    
+
     const isDraft = (test.status === 'draft') || (test.category && test.category.includes('__draft'));
     const cleanCategory = (test.category || '').replace('__draft', '');
     const normalizedTest = {

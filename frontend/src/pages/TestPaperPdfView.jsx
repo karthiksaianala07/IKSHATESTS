@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { API_URL } from '../config/api';
 import { supabase } from '../config/supabase';
-import LatexRenderer from '../components/LatexRenderer';
+import LatexRenderer from '../components/LatexRenderView';
 import SmartMathInput from '../components/MathTextEditor';
 import { NCERT_CHAPTERS, getSubtopics } from '../config/ncertChapters';
 import finalLogo from '../assets/Final_Logo.png';

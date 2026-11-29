@@ -3,8 +3,6 @@
  * Universal Mathematical Paste Normalizer
  * Specially engineered for Indian educator workflows:
  * - Microsoft Word (OMML equations & MathML)
- * - MathType (MTEF, TeX translators, MathML translators, nested braces, font macros)
- * - Adobe PageMaker (ASCII linear math, symbol fonts, derivatives, roots, limits)
  * - Web educational sites (Doubtnut, Vedantu, Byju's, Khan Academy, Wikipedia, KaTeX, MathJax)
  * - Standard Unicode math and raw unwrapped LaTeX
  */
@@ -39,13 +37,15 @@ const GREEK_MAP = {
   'Φ': '\\Phi', 'Ψ': '\\Psi', 'Ω': '\\Omega'
 };
 
-// Math symbols and operators
+// Math and chemical symbols and operators
 const MATH_SYMBOLS_MAP = {
   '±': '\\pm', '∓': '\\mp', '×': '\\times', '÷': '\\div',
   '≠': '\\neq', '≤': '\\le', '≥': '\\ge', '≈': '\\approx',
   '≡': '\\equiv', '∝': '\\propto', '∞': '\\infty',
   '→': '\\to', '⟶': '\\to', '⇒': '\\implies', '⟹': '\\implies',
   '⇔': '\\iff', '⟺': '\\iff', '←': '\\gets',
+  '⇌': '\\rightleftharpoons', '⇄': '\\rightleftarrows', '⇋': '\\leftrightharpoons',
+  '↔': '\\leftrightarrow', '↕': '\\updownarrow', '↑': '\\uparrow', '↓': '\\downarrow', '∆': '\\Delta',
   '∂': '\\partial', '∇': '\\nabla',
   '∫': '\\int', '∬': '\\iint', '∭': '\\iiint', '∮': '\\oint',
   '∑': '\\sum', '∏': '\\prod',
@@ -82,16 +82,16 @@ export function convertMathMlNodeToLatex(node) {
   }
 
   // Strip XML namespace prefix (e.g. "m:f" -> "f", "m:oMath" -> "omath")
-  const rawTagName = node.tagName.toLowerCase();
+  const rawTagName = (node.localName || node.tagName || '').toLowerCase();
   const tagName = rawTagName.replace(/^[a-z0-9]+:/i, '');
 
-  // 2. Direct TeX annotation check (KaTeX, MathJax, MathType often provide this)
+  // 2. Direct TeX annotation check (KaTeX or MathJax often provide this)
   if (tagName === 'annotation' || tagName === 'semantics') {
     const encoding = (node.getAttribute('encoding') || '').toLowerCase();
     if (encoding.includes('tex') || encoding.includes('latex')) {
       return node.textContent.trim();
     }
-    const annot = node.querySelector('annotation[encoding*="tex"], annotation[encoding*="TeX"], annotation[encoding*="latex"]');
+    const annot = node.querySelector?.('annotation[encoding*="tex"], annotation[encoding*="TeX"], annotation[encoding*="latex"]');
     if (annot) {
       return annot.textContent.trim();
     }
@@ -103,9 +103,22 @@ export function convertMathMlNodeToLatex(node) {
   });
 
   const getChildLatex = (idx) => (children[idx] ? convertMathMlNodeToLatex(children[idx]) : '');
-  const getAllChildrenLatex = () => children.map(convertMathMlNodeToLatex).join(' ').trim();
+  const getAllChildrenLatex = () => children.map(convertMathMlNodeToLatex).filter(Boolean).join(' ').trim();
   const findChildByTag = (tag) =>
-    children.find((c) => c.nodeName.toLowerCase().replace(/^[a-z0-9]+:/i, '') === tag);
+    children.find((c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === tag);
+  const filterChildrenByTag = (tag) =>
+    children.filter((c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === tag);
+
+  const getAttrVal = (el, attrName) => {
+    if (!el || !el.getAttribute) return '';
+    return (
+      el.getAttribute(`m:${attrName}`) ||
+      el.getAttribute(attrName) ||
+      el.getAttribute(`val`) ||
+      el.getAttribute(`m:val`) ||
+      ''
+    );
+  };
 
   switch (tagName) {
     // ── ROOT & WRAPPER CONTAINERS ──
@@ -117,6 +130,7 @@ export function convertMathMlNodeToLatex(node) {
     case 'mstyle':
     case 'mpadded':
     case 'mphantom':
+    case 'box':
     case 'e':
     case 'num':
     case 'den':
@@ -132,11 +146,28 @@ export function convertMathMlNodeToLatex(node) {
       return `\\frac{${num}}{${den}}`;
     }
     case 'f': {
-      // Word OMML Fraction (<m:f><m:num>...</m:num><m:den>...</m:den></m:f>)
+      // Word OMML Fraction (<m:f><m:fPr>...</m:fPr><m:num>...</m:num><m:den>...</m:den></m:f>)
+      const fPr = findChildByTag('fpr');
+      let fType = '';
+      if (fPr) {
+        const fPrChildren = Array.from(fPr.childNodes).filter((c) => c.nodeType === Node.ELEMENT_NODE);
+        const typeEl =
+          fPrChildren.find((c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === 'type') ||
+          fPr.querySelector?.('type, [val], [m\\:val]');
+        if (typeEl) fType = getAttrVal(typeEl, 'val');
+      }
+
       const numNode = findChildByTag('num') || children[0];
       const denNode = findChildByTag('den') || children[1];
       const num = numNode ? convertMathMlNodeToLatex(numNode) : '1';
       const den = denNode ? convertMathMlNodeToLatex(denNode) : '1';
+
+      if (fType === 'noBar') {
+        return `\\binom{${num}}{${den}}`;
+      }
+      if (fType === 'skw') {
+        return `${num}/${den}`;
+      }
       return `\\frac{${num}}{${den}}`;
     }
 
@@ -198,6 +229,17 @@ export function convertMathMlNodeToLatex(node) {
       return `${convertMathMlNodeToLatex(baseNode)}_{${convertMathMlNodeToLatex(subNode)}}^{${convertMathMlNodeToLatex(supNode)}}`;
     }
 
+    case 'spre': {
+      // Word OMML Pre-sub-superscript (<m:sPre><m:sub>...</m:sub><m:sup>...</m:sup><m:e>...</m:e></m:sPre>)
+      const subNode = findChildByTag('sub');
+      const supNode = findChildByTag('sup');
+      const eNode = findChildByTag('e') || children[children.length - 1];
+      const subStr = subNode ? `_{${convertMathMlNodeToLatex(subNode)}}` : '';
+      const supStr = supNode ? `^{${convertMathMlNodeToLatex(supNode)}}` : '';
+      const baseStr = eNode ? convertMathMlNodeToLatex(eNode) : '';
+      return `{}${subStr}${supStr} ${baseStr}`.trim();
+    }
+
     // ── INTEGRALS, SUMS, N-ARY OPERATORS (MathML & Word OMML) ──
     case 'munder': {
       const base = getChildLatex(0);
@@ -215,17 +257,31 @@ export function convertMathMlNodeToLatex(node) {
       const naryPr = findChildByTag('narypr');
       let opChar = '∫';
       if (naryPr) {
-        const chrEl = naryPr.querySelector('chr, [val], [m\\:val]');
+        const naryChildren = Array.from(naryPr.childNodes).filter((c) => c.nodeType === Node.ELEMENT_NODE);
+        const chrEl =
+          naryChildren.find((c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === 'chr') ||
+          naryPr.querySelector?.('chr, [val], [m\\:val]');
         if (chrEl) {
-          opChar = chrEl.getAttribute('m:val') || chrEl.getAttribute('val') || chrEl.textContent.trim() || opChar;
+          opChar = getAttrVal(chrEl, 'val') || chrEl.textContent.trim() || opChar;
         }
       }
       let opLatex = '\\int';
-      if (opChar === '∑' || opChar.toLowerCase().includes('sum')) opLatex = '\\sum';
-      else if (opChar === '∏' || opChar.toLowerCase().includes('prod')) opLatex = '\\prod';
+      if (
+        opChar === '∑' ||
+        opChar.includes('âˆ') ||
+        opChar.includes('\u2211') ||
+        opChar.toLowerCase().includes('sum')
+      ) opLatex = '\\sum';
+      else if (
+        opChar === '∏' ||
+        opChar.includes('\u220F') ||
+        opChar.toLowerCase().includes('prod')
+      ) opLatex = '\\prod';
       else if (opChar === '∬') opLatex = '\\iint';
       else if (opChar === '∭') opLatex = '\\iiint';
       else if (opChar === '∮') opLatex = '\\oint';
+      else if (opChar === '⋃') opLatex = '\\bigcup';
+      else if (opChar === '⋂') opLatex = '\\bigcap';
 
       const subNode = findChildByTag('sub');
       const supNode = findChildByTag('sup');
@@ -237,6 +293,21 @@ export function convertMathMlNodeToLatex(node) {
       return `${opLatex}${subStr}${supStr} ${eStr}`.trim();
     }
 
+    // ── FUNCTIONS (Word OMML <m:func>) ──
+    case 'func': {
+      // <m:func><m:fName>...</m:fName><m:e>...</m:e></m:func>
+      const fNameNode = findChildByTag('fname');
+      const eNode = findChildByTag('e') || children[children.length - 1];
+      let fNameStr = fNameNode ? convertMathMlNodeToLatex(fNameNode) : '';
+      if (/^(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)$/i.test(fNameStr)) {
+        fNameStr = `\\${fNameStr.toLowerCase()}`;
+      }
+      const eStr = eNode ? convertMathMlNodeToLatex(eNode) : '';
+      return `${fNameStr} ${eStr}`.trim();
+    }
+    case 'fname':
+      return getAllChildrenLatex();
+
     // ── DELIMITERS & BRACKETS (MathML & Word OMML) ──
     case 'mfenced': {
       const open = node.getAttribute('open') ?? '(';
@@ -247,21 +318,51 @@ export function convertMathMlNodeToLatex(node) {
       return `${openTex} ${inner} ${closeTex}`;
     }
     case 'd': {
-      // Word OMML Delimiter (<m:d><m:dPr><m:begChr m:val="(" /><m:endChr m:val=")" /></m:dPr><m:e>...</m:e></m:d>)
+      // Word OMML Delimiter (<m:d><m:dPr><m:begChr m:val="(" /><m:endChr m:val=")" /><m:sepChr m:val="," /></m:dPr><m:e>...</m:e></m:d>)
       const dPr = findChildByTag('dpr');
       let begChr = '(';
       let endChr = ')';
+      let sepChr = ',';
       if (dPr) {
-        const b = dPr.querySelector('begchr, [val], [m\\:val]');
-        const e = dPr.querySelector('endchr, [val], [m\\:val]');
-        if (b) begChr = b.getAttribute('m:val') || b.getAttribute('val') || '(';
-        if (e) endChr = e.getAttribute('m:val') || e.getAttribute('val') || ')';
+        const dPrChildren = Array.from(dPr.childNodes).filter((c) => c.nodeType === Node.ELEMENT_NODE);
+        const b = dPrChildren.find(
+          (c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === 'begchr'
+        );
+        const e = dPrChildren.find(
+          (c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === 'endchr'
+        );
+        const s = dPrChildren.find(
+          (c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === 'sepchr'
+        );
+        if (b) begChr = getAttrVal(b, 'val') || '(';
+        if (e) endChr = getAttrVal(e, 'val') || ')';
+        if (s) sepChr = getAttrVal(s, 'val') || ',';
       }
-      const eNode = findChildByTag('e') || children[0];
-      const inner = eNode ? convertMathMlNodeToLatex(eNode) : '';
-      if (begChr === '{' || begChr === '}') begChr = '\\' + begChr;
-      if (endChr === '{' || endChr === '}') endChr = '\\' + endChr;
-      return `\\left${begChr} ${inner} \\right${endChr}`;
+
+      // Collect all <m:e> children inside delimiter
+      const eNodes = filterChildrenByTag('e');
+      let inner = '';
+      if (eNodes.length > 0) {
+        inner = eNodes.map(convertMathMlNodeToLatex).join(`${sepChr} `);
+      } else {
+        const eNode = findChildByTag('e') || children[0];
+        inner = eNode ? convertMathMlNodeToLatex(eNode) : '';
+      }
+
+      const formatDelim = (chr, isLeft) => {
+        if (!chr || chr === '') return '.';
+        if (chr === '{' || chr === '}') return `\\${chr}`;
+        if (chr === '[' || chr === ']' || chr === '(' || chr === ')' || chr === '|') return chr;
+        if (chr === '‖' || chr === '||') return '\\|';
+        return chr;
+      };
+
+      const leftDelim = formatDelim(begChr, true);
+      const rightDelim = formatDelim(endChr, false);
+      if (begChr === '(' && endChr === ')' && inner.trim().startsWith('\\binom{')) {
+        return inner.trim();
+      }
+      return `\\left${leftDelim} ${inner} \\right${rightDelim}`;
     }
 
     // ── ACCENTS, VECTORS & OVERLINES (MathML & Word OMML) ──
@@ -282,14 +383,14 @@ export function convertMathMlNodeToLatex(node) {
       const accPr = findChildByTag('accpr');
       let chr = '→';
       if (accPr) {
-        const c = accPr.querySelector('chr, [val], [m\\:val]');
-        if (c) chr = c.getAttribute('m:val') || c.getAttribute('val') || chr;
+        const c = accPr.querySelector?.('chr, [val], [m\\:val]');
+        if (c) chr = getAttrVal(c, 'val') || chr;
       }
       const eNode = findChildByTag('e') || children[0];
       const inner = eNode ? convertMathMlNodeToLatex(eNode) : '';
       if (chr === '→' || chr === '⟶') return `\\vec{${inner}}`;
       if (chr === '^' || chr === '̂') return `\\hat{${inner}}`;
-      if (chr === '¯' || chr === '_') return `\\bar{${inner}}`;
+      if (chr === '¯' || chr === '_' || chr === '‾') return `\\bar{${inner}}`;
       if (chr === '.') return `\\dot{${inner}}`;
       if (chr === '..') return `\\ddot{${inner}}`;
       return `\\vec{${inner}}`;
@@ -299,27 +400,61 @@ export function convertMathMlNodeToLatex(node) {
       const eNode = findChildByTag('e') || children[0];
       return `\\overline{${convertMathMlNodeToLatex(eNode)}}`;
     }
+    case 'groupchr': {
+      // Word OMML Group Character (underbrace / overbrace)
+      const groupChrPr = findChildByTag('groupchrpr');
+      let chr = '';
+      let pos = 'bot';
+      if (groupChrPr) {
+        const c = groupChrPr.querySelector?.('chr, [val], [m\\:val]');
+        const p = groupChrPr.querySelector?.('pos, [val], [m\\:val]');
+        if (c) chr = getAttrVal(c, 'val');
+        if (p) pos = getAttrVal(p, 'val');
+      }
+      const eNode = findChildByTag('e') || children[0];
+      const inner = eNode ? convertMathMlNodeToLatex(eNode) : '';
+      if (pos === 'top' || chr === '⏞') {
+        return `\\overbrace{${inner}}`;
+      }
+      return `\\underbrace{${inner}}`;
+    }
 
     // ── LIMITS (Word OMML) ──
     case 'limlow': {
       const eNode = findChildByTag('e');
       const limNode = findChildByTag('lim');
+      const eBase = eNode ? convertMathMlNodeToLatex(eNode) : '\\lim';
       const lim = limNode ? convertMathMlNodeToLatex(limNode) : '';
-      return `\\lim_{${lim}}`;
+      return `${eBase}_{${lim}}`;
+    }
+    case 'limupp': {
+      const eNode = findChildByTag('e');
+      const limNode = findChildByTag('lim');
+      const eBase = eNode ? convertMathMlNodeToLatex(eNode) : '\\lim';
+      const lim = limNode ? convertMathMlNodeToLatex(limNode) : '';
+      return `${eBase}^{${lim}}`;
     }
 
-    // ── MATRICES ──
+    // ── EQUATION ARRAYS & MATRICES ──
+    case 'eqarr': {
+      // Word OMML Equation Array (<m:eqArr><m:e>...</m:e><m:e>...</m:e></m:eqArr>)
+      const rows = filterChildrenByTag('e').map(convertMathMlNodeToLatex);
+      if (rows.length > 0) {
+        return `\\begin{aligned} ${rows.join(' \\\\ ')} \\end{aligned}`;
+      }
+      return getAllChildrenLatex();
+    }
     case 'mtable':
     case 'm': {
       const rows = children
         .filter((c) => {
-          const t = c.nodeName.toLowerCase().replace(/^[a-z0-9]+:/i, '');
+          const t = (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '');
           return t === 'mtr' || t === 'mr';
         })
         .map((row) => {
           const cells = Array.from(row.childNodes)
             .filter((cell) => {
-              const t = cell.nodeName.toLowerCase().replace(/^[a-z0-9]+:/i, '');
+              const t = (cell.localName || cell.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '');
               return t === 'mtd' || t === 'e';
             })
             .map(convertMathMlNodeToLatex);
@@ -338,8 +473,12 @@ export function convertMathMlNodeToLatex(node) {
       return getAllChildrenLatex();
     case 't': {
       const txt = node.textContent;
-      if (GREEK_MAP[txt.trim()]) return GREEK_MAP[txt.trim()];
-      if (MATH_SYMBOLS_MAP[txt.trim()]) return MATH_SYMBOLS_MAP[txt.trim()];
+      const trimmed = txt.trim();
+      if (GREEK_MAP[trimmed]) return GREEK_MAP[trimmed];
+      if (MATH_SYMBOLS_MAP[trimmed]) return MATH_SYMBOLS_MAP[trimmed];
+      if (/^(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)$/i.test(trimmed)) {
+        return `\\${trimmed.toLowerCase()}`;
+      }
       return txt;
     }
 
@@ -397,27 +536,17 @@ function extractBalanced(str, startIdx, openChar = '(', closeChar = ')') {
 }
 
 /**
- * Strips MathType header/footer comments, MTEF headers, and normalizes MathType LaTeX quirks.
+ * Cleans redundant double braces and font formatting quirks from equations.
  */
-export function cleanMathType(text) {
+export function cleanLatexQuirks(text) {
   if (!text) return '';
   let res = text;
 
-  // 1. Strip MathType HTML comments and delimiters
-  res = res.replace(/<!--\s*MathType@[\s\S]*?-->/gi, '');
-  res = res.replace(/«MathType@[\s\S]*?»/gi, '');
-
-  // Strip ALL MathType MTEF / Translator % comment blocks (including continuation lines starting with %)
-  if (/MathType!/i.test(res)) {
-    res = res.replace(/^[ \t]*%[^\r\n]*(?:\r?\n|$)/gm, '');
-  }
-  res = res.replace(/(?:^|\n)\s*MathType!(?:MTEF|Translator)![^\r\n]*(?:\r?\n|$)/gi, '\n');
-
-  // 2. Safely collapse simple MathType double braces: e.g. \frac{{1}}{{n}} -> \frac{1}{n}
+  // 1. Safely collapse simple double braces: e.g. \frac{{1}}{{n}} -> \frac{1}{n}
   res = res.replace(/\\frac\{\{([^{}]+)\}\}\{\{([^{}]+)\}\}/g, '\\frac{$1}{$2}');
   res = res.replace(/\\sqrt\s*\{\{([^{}]+)\}\}/g, '\\sqrt{$1}');
 
-  // 3. Convert MathType font macros
+  // 2. Normalize font macros
   res = res.replace(/\{\\rm\{([^}]+)\}\}/g, '\\mathrm{$1}');
   res = res.replace(/\{\\rm\s+([^}]+)\}/g, '\\mathrm{$1}');
   res = res.replace(/\{\\bf\{([^}]+)\}\}/g, '\\mathbf{$1}');
@@ -425,11 +554,12 @@ export function cleanMathType(text) {
   res = res.replace(/\{\\it\{([^}]+)\}\}/g, '\\mathit{$1}');
   res = res.replace(/\{\\it\s+([^}]+)\}/g, '\\mathit{$1}');
 
-  // 4. Remove MathType \hfill and trailing/redundant spaces
+  // 3. Normalize spacing macros
   res = res.replace(/\\hfill/g, ' ');
 
   return res.trim();
 }
+export const cleanMathType = cleanLatexQuirks;
 
 const NON_MATH_SLASH_UNITS = new Set([
   'km/h', 'm/s', 'cm/s', 'mm/s', 'rad/s', 'rev/min', 'j/mol', 'kg/m',
@@ -703,7 +833,7 @@ function upgradeTallParens(expr) {
 }
 
 /**
- * Converts Microsoft Word / MathType UnicodeMath linear format into LaTeX:
+ * Converts Microsoft Word UnicodeMath linear format into LaTeX:
  * - Under-scripts with ┬ (e.g. "(\lim)┬(n→∞)", "lim┬(x→0)", "∑┬(i=1)^n")
  * - Over-scripts with ┴ (e.g. "expr┴(upper)")
  * - White lenticular grouping brackets 〖 ... 〗 (e.g. "〖(1+1/n)^n 〗")
@@ -879,7 +1009,35 @@ export function convertPageMakerAndAsciiMath(text) {
   res = res.replace(/->|-->/g, '\\to');
   res = res.replace(/=>|==>/g, '\\implies');
 
+  // 8. Negative or multi-digit ASCII superscripts: e.g. 10^-13 -> 10^{-13}, x^-2 -> x^{-2}
+  res = res.replace(/(?<=[0-9a-zA-Z\)])\^([+\-]?[0-9]+)(?![0-9}])/g, '^{$1}');
+
   return res;
+}
+
+/**
+ * Helper to parse an OMML or MathML XML fragment safely using XML DOMParser.
+ */
+function parseXmlFragment(xmlText) {
+  if (typeof DOMParser === 'undefined') return null;
+  const wrapped = `<root xmlns:m="http://schemas.microsoft.com/office/2004/12/omml" xmlns="http://www.w3.org/1998/Math/MathML">${xmlText}</root>`;
+  try {
+    const parser = new DOMParser();
+    const xmlDoc = parser.parseFromString(wrapped, 'application/xml');
+    if (!xmlDoc.querySelector('parsererror')) {
+      return xmlDoc.documentElement.firstElementChild || xmlDoc.documentElement;
+    }
+  } catch (e) {
+    // Fall back to text/html
+  }
+
+  try {
+    const parser = new DOMParser();
+    const htmlDoc = parser.parseFromString(wrapped, 'text/html');
+    return htmlDoc.body.firstElementChild || htmlDoc.body;
+  } catch (e) {
+    return null;
+  }
 }
 
 /**
@@ -889,7 +1047,6 @@ export function convertPageMakerAndAsciiMath(text) {
  * - MathML (<math ...>) from Microsoft Word, Office 365, LibreOffice
  * - KaTeX annotations (<span class="katex">...<annotation encoding="application/x-tex">...)
  * - MathJax containers (<span class="MathJax">...<script type="math/tex">...)
- * - MathType HTML translations
  * - <sup> and <sub> tags
  */
 export function extractMathFromHtml(htmlString) {
@@ -898,24 +1055,95 @@ export function extractMathFromHtml(htmlString) {
   try {
     let processedHtml = htmlString;
 
-    // 0. Extract any Word OMML embedded in conditional comments e.g. <!--[if gte mso 9]><xml>...<m:oMath>
-    const msoOmmlRegex = /<m:oMath[\s\S]*?<\/m:oMath>|<m:oMathPara[\s\S]*?<\/m:oMathPara>/gi;
-    processedHtml = processedHtml.replace(msoOmmlRegex, (match) => {
+    // 0a. If Windows CF_HTML StartFragment / EndFragment markers are present, extract ONLY the user-selected fragment!
+    // This instantly strips out Word's massive head, @font-face, XML document properties, and stylesheet definitions!
+    const fragmentMatch = processedHtml.match(/<!--StartFragment-->([\s\S]*?)<!--EndFragment-->/i);
+    if (fragmentMatch && fragmentMatch[1]) {
+      processedHtml = fragmentMatch[1];
+    } else {
+      // Strip CF_HTML clipboard headers
+      processedHtml = processedHtml.replace(/^(?:Version:[^\n]*\r?\n|StartHTML:[^\n]*\r?\n|EndHTML:[^\n]*\r?\n|StartFragment:[^\n]*\r?\n|EndFragment:[^\n]*\r?\n)+/gi, '');
+      // Strip head, style, script, xml tags
+      processedHtml = processedHtml.replace(/<head[\s\S]*?<\/head>/gi, '');
+      processedHtml = processedHtml.replace(/<style[\s\S]*?<\/style>/gi, '');
+      processedHtml = processedHtml.replace(/<script[\s\S]*?<\/script>/gi, '');
+      processedHtml = processedHtml.replace(/<xml[\s\S]*?<\/xml>/gi, '');
+    }
+
+    // 0b. Strip Word XML metadata comments (e.g. <!--[if gte mso 9]><xml>...)
+    processedHtml = processedHtml.replace(/<!--\[if\s+gte\s+mso[^\]]*\]>\s*<xml>[\s\S]*?<\/xml>\s*<!\[endif\]-->/gi, '');
+
+    // 0c. Strip MSO non-equation fallback raster images IF they don't contain resolved math
+    processedHtml = processedHtml.replace(/<!?--?\[if\s+!msEquation[^\]]*\]>[\s\S]*?<!?\[endif\]?-->/gi, (m) => m.includes('$') ? m : '');
+    processedHtml = processedHtml.replace(/<!\[if\s+!msEquation[^\]]*\]>[\s\S]*?<!\[endif\]>/gi, (m) => m.includes('$') ? m : '');
+
+    // 0d. Unwrap msEquation and VML conditional comments so their contents are accessible in HTML
+    processedHtml = processedHtml.replace(/<!?--?\[if\s+[^\]]*\]>/gi, '');
+    processedHtml = processedHtml.replace(/<!?\[endif\]?-->/gi, '');
+
+    // 0e. Strip any remaining HTML comments that don't contain math ($ or \)
+    processedHtml = processedHtml.replace(/<!--([\s\S]*?)-->/gi, (match, inner) => {
+      if (inner.includes('$') || inner.includes('\\')) {
+        return ` ${inner} `;
+      }
+      return '';
+    });
+
+    // 0f. Strip any lingering style, script, or xml blocks inside the fragment
+    processedHtml = processedHtml.replace(/<style[\s\S]*?<\/style>/gi, '');
+    processedHtml = processedHtml.replace(/<script[\s\S]*?<\/script>/gi, '');
+    processedHtml = processedHtml.replace(/<xml[\s\S]*?<\/xml>/gi, '');
+
+    // 0g. Extract Word OMML blocks (<m:oMathPara> or <m:oMath>) using XML DOMParser
+    // and replace them with formatted LaTeX math markers BEFORE HTML parsing
+    const ommlRegex = /<m:(?:oMathPara|oMath)[\s\S]*?<\/m:(?:oMathPara|oMath)>/gi;
+    processedHtml = processedHtml.replace(ommlRegex, (match) => {
       try {
-        const xmlDoc = new DOMParser().parseFromString(`<root xmlns:m="http://schemas.microsoft.com/office/2004/12/omml">${match}</root>`, 'text/html');
-        const node = xmlDoc.body.firstChild || xmlDoc.querySelector('omath, [xmlns\\:m]');
-        if (node) {
-          const latex = convertMathMlNodeToLatex(node);
-          if (latex) return ` $${latex}$ `;
+        const root = parseXmlFragment(match);
+        if (root) {
+          const rawName = (root.localName || root.tagName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '');
+          const targetNode =
+            rawName === 'omath' || rawName === 'omathpara'
+              ? root
+              : root.querySelector?.('omath, omathpara, [xmlns\\:m]') || root;
+          const latex = convertMathMlNodeToLatex(targetNode);
+          if (latex && latex.trim().length > 0) {
+            return ` $${latex.trim()}$ `;
+          }
         }
       } catch (err) {
-        console.warn('[MathPasteNormalizer] MSO OMML comment parsing warning:', err);
+        console.warn('[MathPasteNormalizer] OMML block parse error:', err);
+      }
+      return match;
+    });
+
+    // 0h. Extract MathML (<math ...> ... </math>) blocks using XML DOMParser
+    const mathMlRegex = /<math[\s\S]*?<\/math>/gi;
+    processedHtml = processedHtml.replace(mathMlRegex, (match) => {
+      try {
+        const root = parseXmlFragment(match);
+        if (root) {
+          const rawName = (root.localName || root.tagName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '');
+          const targetNode =
+            rawName === 'math'
+              ? root
+              : root.querySelector?.('math') || root;
+          const latex = convertMathMlNodeToLatex(targetNode);
+          if (latex && latex.trim().length > 0) {
+            return ` $${latex.trim()}$ `;
+          }
+        }
+      } catch (err) {
+        console.warn('[MathPasteNormalizer] MathML block parse error:', err);
       }
       return match;
     });
 
     const parser = new DOMParser();
     const doc = parser.parseFromString(processedHtml, 'text/html');
+
+    // Remove any accidental style, script, or xml elements from DOM
+    doc.querySelectorAll('style, script, xml, meta, link').forEach((el) => el.remove?.());
 
     // 1. Process KaTeX containers
     const katexContainers = doc.querySelectorAll('.katex');
@@ -958,9 +1186,9 @@ export function extractMathFromHtml(htmlString) {
       }
     });
 
-    // 3. Process raw MathML (<math>) and Word OMML (<m:oMath>, <oMath>) anywhere in document
+    // 3. Process any remaining raw MathML (<math>) and Word OMML (<m:oMath>, <oMath>)
     const allMathElements = Array.from(doc.getElementsByTagName('*')).filter((el) => {
-      const name = el.nodeName.toLowerCase();
+      const name = (el.localName || el.nodeName).toLowerCase();
       return name === 'math' || name.endsWith('omath') || name.endsWith('omathpara');
     });
 
@@ -973,26 +1201,40 @@ export function extractMathFromHtml(htmlString) {
       }
     });
 
-    // 4. Convert <sup> and <sub> tags
+    // 4. Process images with math in alt or data-latex attribute (e.g. Wikipedia, Doubtnut)
+    doc.querySelectorAll('img[alt], img[data-latex]').forEach((img) => {
+      const alt = img.getAttribute('data-latex') || img.getAttribute('alt') || '';
+      if (alt && (/(\\[a-zA-Z]+|[\^_])/.test(alt) || /[=<>+\-*/]/.test(alt))) {
+        const cleanAlt = alt.replace(/^\$+|\$+$/g, '').trim();
+        if (cleanAlt) {
+          img.parentNode?.replaceChild(doc.createTextNode(` $${cleanAlt}$ `), img);
+        }
+      }
+    });
+
+    // 5. Convert <sup> and <sub> tags
     doc.querySelectorAll('sup').forEach((sup) => {
-      const content = sup.textContent.trim();
+      const content = sup.textContent.replace(/[\u2013\u2212]/g, '-').trim();
       sup.parentNode?.replaceChild(doc.createTextNode(`^{${content}}`), sup);
     });
     doc.querySelectorAll('sub').forEach((sub) => {
-      const content = sub.textContent.trim();
+      const content = sub.textContent.replace(/[\u2013\u2212]/g, '-').trim();
       sub.parentNode?.replaceChild(doc.createTextNode(`_{${content}}`), sub);
     });
 
-    // 5. Convert <br> and <p> to newlines
+    // 6. Convert <br> and block elements (<p>, <div>, <tr>) to single newline
     doc.querySelectorAll('br').forEach((br) => {
       br.parentNode?.replaceChild(doc.createTextNode('\n'), br);
     });
-    doc.querySelectorAll('p, div').forEach((block) => {
+    doc.querySelectorAll('p, div, tr').forEach((block) => {
       block.appendChild(doc.createTextNode('\n'));
     });
 
     // Extract text content with math tags preserved
-    const result = doc.body.textContent || '';
+    let result = (doc.body || doc.documentElement || doc).textContent || '';
+    // Clean redundant spaces and line breaks
+    result = result.replace(/[ \t]*\r?\n[ \t]*/g, '\n');
+    result = result.replace(/\n{3,}/g, '\n\n').trim();
     return result;
   } catch (err) {
     console.warn('[MathPasteNormalizer] HTML extraction failed:', err);
@@ -1124,8 +1366,11 @@ const STOP_WORDS = new Set([
   'the', 'a', 'an', 'this', 'that', 'these', 'those',
   'such', 'that', 'as', 'than', 'more', 'less', 'equal', 'equals', 'between', 'among',
   'each', 'every', 'both', 'all', 'any', 'some', 'no', 'none', 'neither', 'either',
-  'question', 'option', 'answer', 'value', 'roots', 'root', 'ratio', 'product', 'sum', 'difference'
+  'question', 'option', 'answer', 'value', 'roots', 'root', 'ratio', 'product', 'sum', 'difference',
+  'respectively', 'hence', 'thus', 'therefore', 'where', 'satisfying', 'condition'
 ]);
+
+const TRAILING_PUNCTUATION = new Set(['.', ',', '?', '!', ':', ';']);
 
 /**
  * Scans text for bare, unwrapped LaTeX expressions and wraps them into $...$.
@@ -1140,143 +1385,237 @@ export function autoDetectAndWrapLatex(text) {
     // If it's already an existing math block, return unchanged
     if (idx % 2 === 1) return part;
 
-    const segment = part;
+    let segment = part;
 
     // Fast check: if no backslash, no caret, no underscore, return unchanged
     if (!/(\\[a-zA-Z]+|\\[^a-zA-Z\s]|[\^_])/.test(segment)) {
       return segment;
     }
 
-    const lines = segment.split('\n');
-    const processedLines = lines.map((line) => {
-      if (!/(\\[a-zA-Z]+|\\[^a-zA-Z\s]|[\^_])/.test(line)) return line;
+    // 1.1 Protect and wrap any unwrapped multiline environments before line-splitting:
+    // e.g. \begin{matrix} ... \end{matrix}, \begin{aligned} ... \end{aligned}, \begin{cases} ... \end{cases}
+    const envRegex = /(\\begin\{(?:aligned|cases|matrix|pmatrix|bmatrix|vmatrix|array)\}[\s\S]*?\\end\{(?:aligned|cases|matrix|pmatrix|bmatrix|vmatrix|array)\})/g;
+    segment = segment.replace(envRegex, (match) => `\n$$${match.trim()}$$\n`);
 
-      // Tokenize line preserving LaTeX commands, escaped chars, braces, words, numbers, math operators, whitespace
-      const tokenRegex = /(\\[a-zA-Z]+|\\[^a-zA-Z\s]|[a-zA-Z]+|[0-9+=\-<>/*.,()\[\]{}\^_|!]+|\s+|.)/g;
-      const tokens = line.match(tokenRegex) || [];
+    // Re-split if any multiline environment was wrapped
+    const subParts = segment.split(/(\$\$[\s\S]*?\$\$)/g);
 
-      const isCommandTrigger = (t) => {
-        if (!t.startsWith('\\')) return false;
-        if (t.length === 2 && !/[a-zA-Z0-9\s]/.test(t[1])) return true; // \, \{ \} \| etc.
-        const cmd = t.slice(1).split(/[^a-zA-Z]/)[0].toLowerCase();
-        if (['n', 't', 'r', 'b'].includes(cmd)) return false;
-        return true;
-      };
+    return subParts
+      .map((subPart, subIdx) => {
+        if (subIdx % 2 === 1) return subPart;
 
-      const isSubSupTrigger = (t) => /[\^_]/.test(t);
+        const lines = subPart.split('\n');
+        const processedLines = lines.map((line) => {
+          if (!/(\\[a-zA-Z]+|\\[^a-zA-Z\s]|[\^_])/.test(line)) return line;
 
-      const isStopWord = (t) => STOP_WORDS.has(t.toLowerCase());
+          // Tokenize line preserving LaTeX commands, escaped chars, braces, words, numbers, math operators, whitespace
+          const tokenRegex = /(\\[a-zA-Z]+|\\[^a-zA-Z\s]|[a-zA-Z]+|[0-9]+|[+\-=<>/*^_{}()\[\]|!&]+|[.,?:;]|\s+|.)/g;
+          const tokens = line.match(tokenRegex) || [];
 
-      // Precompute brace depth at each token so anything inside { ... } is never broken by stop words or prose rules
-      const braceDepthAt = new Array(tokens.length).fill(0);
-      let curDepth = 0;
-      for (let idxTok = 0; idxTok < tokens.length; idxTok++) {
-        braceDepthAt[idxTok] = curDepth;
-        const t = tokens[idxTok];
-        for (let c = 0; c < t.length; c++) {
-          if (t[c] === '{') curDepth++;
-          else if (t[c] === '}' && curDepth > 0) curDepth--;
-        }
-      }
+          const isCommandTrigger = (t) => {
+            if (!t.startsWith('\\')) return false;
+            if (t.length === 2 && !/[a-zA-Z0-9\s]/.test(t[1])) return true; // \, \{ \} \| etc.
+            const cmd = t.slice(1).split(/[^a-zA-Z]/)[0].toLowerCase();
+            if (['n', 't', 'r', 'b'].includes(cmd)) return false;
+            return true;
+          };
 
-      const isAdjacentMathToken = (tokIdx) => {
-        // Look left skipping whitespace
-        let l = tokIdx - 1;
-        while (l >= 0 && /^\s+$/.test(tokens[l])) l--;
-        let r = tokIdx + 1;
-        while (r < tokens.length && /^\s+$/.test(tokens[r])) r++;
-        const leftTok = l >= 0 ? tokens[l] : '';
-        const rightTok = r < tokens.length ? tokens[r] : '';
-        const mathAdjRe = /^(\\|[0-9+=\-<>/*()\[\]{}\^_|]+)$/;
-        return (
-          (leftTok && (leftTok.startsWith('\\') || /[+=\-<>/*()\[\]{}\^_]/.test(leftTok) || mathAdjRe.test(leftTok))) ||
-          (rightTok && (rightTok.startsWith('\\') || /[+=\-<>/*()\[\]{}\^_]/.test(rightTok) || mathAdjRe.test(rightTok)))
-        );
-      };
+          const isSubSupTrigger = (t) => /[\^_]/.test(t);
 
-      const isMathWord = (t, tokIdx) => {
-        const lower = t.toLowerCase();
-        if (lower === 'a' || lower === 'i') {
-          return braceDepthAt[tokIdx] > 0 || isAdjacentMathToken(tokIdx);
-        }
-        if (t.length === 1 && /^[a-zA-Z]$/.test(t)) return true;
-        const mathFns = new Set([
-          'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lim', 'exp', 'det', 'max', 'min', 'deg',
-          'sup', 'inf', 'dx', 'dy', 'dt', 'dz', 'dr', 'dp', 'dq', 'dv', 'dw'
-        ]);
-        return mathFns.has(lower);
-      };
+          const isStopWord = (t) => STOP_WORDS.has(t.toLowerCase());
 
-      const isMathCompatible = (t, tokIdx) => {
-        if (braceDepthAt[tokIdx] > 0) return true;
-        if (/^\s+$/.test(t)) return true;
-        if (t.startsWith('\\')) return isCommandTrigger(t);
-        if (/^[0-9+=\-<>/*()\[\]{}\^_|!]+$/.test(t)) return true;
-        if (t === ',' || t === '.') return true;
-        if (/^[a-zA-Z]+$/.test(t)) {
-          if (isStopWord(t)) {
-            return (t.toLowerCase() === 'a' || t.toLowerCase() === 'i') && isAdjacentMathToken(tokIdx);
-          }
-          return isMathWord(t, tokIdx);
-        }
-        return false;
-      };
-
-      // Find math spans
-      const blocks = [];
-      let i = 0;
-      while (i < tokens.length) {
-        if (isMathCompatible(tokens[i], i)) {
-          let j = i;
-          while (j < tokens.length && isMathCompatible(tokens[j], j)) {
-            j++;
-          }
-
-          const candidate = tokens.slice(i, j);
-
-          let startIdx = 0;
-          while (startIdx < candidate.length && /^\s+$/.test(candidate[startIdx])) {
-            startIdx++;
-          }
-          let endIdx = candidate.length;
-          while (
-            endIdx > startIdx &&
-            (/^\s+$/.test(candidate[endIdx - 1]) || candidate[endIdx - 1] === '.' || candidate[endIdx - 1] === ',')
-          ) {
-            endIdx--;
-          }
-
-          const trimmed = candidate.slice(startIdx, endIdx);
-          const trimmedHasTrigger = trimmed.some((t) => isCommandTrigger(t) || isSubSupTrigger(t));
-
-          if (trimmedHasTrigger && trimmed.length > 0) {
-            for (let k = 0; k < startIdx; k++) {
-              blocks.push(candidate[k]);
-            }
-            const mathStr = trimmed.join('').replace(/\s{2,}/g, ' ').trim();
-            blocks.push(`$${mathStr}$`);
-            for (let k = endIdx; k < candidate.length; k++) {
-              blocks.push(candidate[k]);
-            }
-          } else {
-            for (let k = i; k < j; k++) {
-              blocks.push(tokens[k]);
+          // Precompute brace depth at each token so anything inside { ... } is never broken by stop words or prose rules
+          const braceDepthAt = new Array(tokens.length).fill(0);
+          let curDepth = 0;
+          for (let idxTok = 0; idxTok < tokens.length; idxTok++) {
+            braceDepthAt[idxTok] = curDepth;
+            const t = tokens[idxTok];
+            for (let c = 0; c < t.length; c++) {
+              if (t[c] === '{') curDepth++;
+              else if (t[c] === '}' && curDepth > 0) curDepth--;
             }
           }
-          i = j;
-        } else {
-          blocks.push(tokens[i]);
-          i++;
-        }
-      }
 
-      return blocks.join('');
-    });
+          const isAdjacentMathToken = (tokIdx) => {
+            // Look left skipping whitespace
+            let l = tokIdx - 1;
+            while (l >= 0 && /^\s+$/.test(tokens[l])) l--;
+            let r = tokIdx + 1;
+            while (r < tokens.length && /^\s+$/.test(tokens[r])) r++;
+            const leftTok = l >= 0 ? tokens[l] : '';
+            const rightTok = r < tokens.length ? tokens[r] : '';
+            const mathAdjRe = /^(\\|[0-9]+|[+\-=<>/*^_{}()\[\]|!&]+)$/;
+            return (
+              (leftTok && (leftTok.startsWith('\\') || mathAdjRe.test(leftTok))) ||
+              (rightTok && (rightTok.startsWith('\\') || mathAdjRe.test(rightTok)))
+            );
+          };
 
-    return processedLines.join('\n');
+          const isMathWord = (t, tokIdx) => {
+            const lower = t.toLowerCase();
+            if (lower === 'a' || lower === 'i') {
+              return braceDepthAt[tokIdx] > 0 || isAdjacentMathToken(tokIdx);
+            }
+            if (t.length === 1 && /^[a-zA-Z]$/.test(t)) return true;
+            const mathFns = new Set([
+              'sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lim', 'exp', 'det', 'max', 'min', 'deg',
+              'sup', 'inf', 'dx', 'dy', 'dt', 'dz', 'dr', 'dp', 'dq', 'dv', 'dw'
+            ]);
+            return mathFns.has(lower);
+          };
+
+          const isMathCompatible = (t, tokIdx) => {
+            if (braceDepthAt[tokIdx] > 0) return true;
+            if (/^\s+$/.test(t)) return true;
+            if (t.startsWith('\\')) return isCommandTrigger(t);
+            if (/^[0-9]+$/.test(t)) return true;
+            if (/^[+\-=<>/*^_{}()\[\]|!&]+$/.test(t)) return true;
+            if (t === ',' || t === '.') return true;
+            if (/^[a-zA-Z]+$/.test(t)) {
+              if (isStopWord(t)) {
+                return (t.toLowerCase() === 'a' || t.toLowerCase() === 'i') && isAdjacentMathToken(tokIdx);
+              }
+              return isMathWord(t, tokIdx);
+            }
+            return false;
+          };
+
+          // Find math spans
+          const blocks = [];
+          let i = 0;
+          while (i < tokens.length) {
+            if (isMathCompatible(tokens[i], i)) {
+              let j = i;
+              while (j < tokens.length && isMathCompatible(tokens[j], j)) {
+                j++;
+              }
+
+              const candidate = tokens.slice(i, j);
+
+              let startIdx = 0;
+              while (startIdx < candidate.length && /^\s+$/.test(candidate[startIdx])) {
+                startIdx++;
+              }
+              let endIdx = candidate.length;
+              while (
+                endIdx > startIdx &&
+                (/^\s+$/.test(candidate[endIdx - 1]) || TRAILING_PUNCTUATION.has(candidate[endIdx - 1]))
+              ) {
+                endIdx--;
+              }
+
+              const trimmed = candidate.slice(startIdx, endIdx);
+              const trimmedHasTrigger = trimmed.some((t) => isCommandTrigger(t) || isSubSupTrigger(t));
+
+              if (trimmedHasTrigger && trimmed.length > 0) {
+                for (let k = 0; k < startIdx; k++) {
+                  blocks.push(candidate[k]);
+                }
+
+                // Ensure a separating space if preceding token is an English word
+                const lastBlock = blocks[blocks.length - 1] || '';
+                if (/[a-zA-Z]$/.test(lastBlock)) {
+                  blocks.push(' ');
+                }
+
+                const mathStr = trimmed.join('').replace(/\s{2,}/g, ' ').trim();
+                blocks.push(`$${mathStr}$`);
+
+                // Ensure trailing punctuation or trailing candidate tokens are preserved outside the math delimiter
+                const hasTrailingTokens = endIdx < candidate.length;
+                for (let k = endIdx; k < candidate.length; k++) {
+                  blocks.push(candidate[k]);
+                }
+
+                // If next token is an English word and no whitespace was emitted, add a space
+                const nextToken = tokens[j] || '';
+                if (!hasTrailingTokens && /^[a-zA-Z]/.test(nextToken)) {
+                  blocks.push(' ');
+                }
+              } else {
+                for (let k = i; k < j; k++) {
+                  blocks.push(tokens[k]);
+                }
+              }
+              i = j;
+            } else {
+              blocks.push(tokens[i]);
+              i++;
+            }
+          }
+
+          return blocks.join('');
+        });
+
+        return processedLines.join('\n');
+      })
+      .join('');
   });
 
   return processed.join('');
+}
+
+/**
+ * Unwraps artificial single line breaks from Word column margins while preserving
+ * intentional double-newline paragraph breaks, bulleted/numbered lists, and colons.
+ */
+export function unwrapSoftLineBreaks(text) {
+  if (!text) return '';
+
+  const listMarkerRegex = /^\s*(?:(?:\([a-dA-D0-9ivxIVX]+\))|(?:[0-9]+|[a-dA-D]|[ivxIVX]+)[\).:\-]\s+|[•\-\*+]\s+|(?:Statement|Assertion|Reason|List|Column|Case)\s*[\-I0-9]*\s*:)/i;
+
+  const lines = text.split(/\r?\n/);
+  if (lines.length <= 1) return text;
+
+  const result = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    let currentLine = lines[i].trim();
+
+    if (!currentLine) {
+      result.push('');
+      i++;
+      continue;
+    }
+
+    while (i + 1 < lines.length) {
+      const nextLine = lines[i + 1].trim();
+
+      if (!nextLine) {
+        break; // Double newline = intentional paragraph break
+      }
+
+      if (currentLine.endsWith(':')) {
+        break; // Colon introduces a list or formula
+      }
+
+      // If current line is a completed list item ending with punctuation, don't merge next line into it
+      if (listMarkerRegex.test(currentLine) && /[.!?]$/.test(currentLine)) {
+        break;
+      }
+
+      // If next line starts with a list marker / bullet / statement, keep newline
+      if (listMarkerRegex.test(nextLine)) {
+        break;
+      }
+
+      // If current line or next line is a block formula ($$...$$), keep newline
+      if (currentLine.startsWith('$$') || nextLine.startsWith('$$')) {
+        break;
+      }
+
+      // Otherwise, this is an artificial line-wrap from Word's column margins!
+      const separator = /^[.,;:!?]/.test(nextLine) ? '' : ' ';
+      currentLine = `${currentLine}${separator}${nextLine}`;
+      i++;
+    }
+
+    result.push(currentLine);
+    i++;
+  }
+
+  return result.join('\n');
 }
 
 /**
@@ -1304,9 +1643,13 @@ export function normalizePastedMath(plainText = '', htmlText = '', options = {})
       htmlToTest.includes('omath') ||
       htmlToTest.includes('class="katex') ||
       htmlToTest.includes('class="MathJax') ||
-      htmlToTest.includes('MathType') ||
       htmlToTest.includes('<sup>') ||
-      htmlToTest.includes('<sub>'))
+      htmlToTest.includes('<sub>') ||
+      htmlToTest.includes('$') ||
+      htmlToTest.includes('<!--StartFragment-->') ||
+      htmlToTest.includes('MsoListParagraph') ||
+      htmlToTest.includes('MsoNormal') ||
+      htmlToTest.includes('Equation.DSMT4'))
   ) {
     const extracted = extractMathFromHtml(htmlToTest);
     if (extracted && extracted.trim().length > 0) {
@@ -1330,31 +1673,50 @@ export function normalizePastedMath(plainText = '', htmlText = '', options = {})
     candidateText = plainText || '';
   }
 
-  // 3. Clean MathType headers, MTEF and formatting quirks
-  let normalized = cleanMathType(candidateText);
+  // 2b. In Rich mode (Question text / Explanation):
+  // Collapse artificial single line-breaks caused by Word's column margins into fluid text,
+  // while preserving intentional paragraph breaks (\n\n), lists ((a), 1., •), and colons.
+  if (mode === 'rich') {
+    candidateText = unwrapSoftLineBreaks(candidateText);
+  }
+
+  // 3. Clean formatting quirks
+  let normalized = cleanLatexQuirks(candidateText);
 
   // 4. Convert Unicode math characters (arrows, symbols, superscripts, subscripts, Greek)
   // Converting arrows & symbols first allows Word UnicodeMath parser to see \to, \infty, etc.
   normalized = convertUnicodeMathToLatex(normalized);
 
-  // 5. Convert Microsoft Word & MathType UnicodeMath linear notation (┬, ┴, 〖...〗, (\lim), 1/n)
+  // 5. Convert Microsoft Word UnicodeMath linear notation (┬, ┴, 〖...〗, (\lim), 1/n)
   normalized = convertWordUnicodeMathToLatex(normalized);
 
-  // 6. Convert PageMaker ASCII linear math (derivatives, roots, limits, fractions)
+  // 6. Convert ASCII linear math (derivatives, roots, limits, fractions)
   normalized = convertPageMakerAndAsciiMath(normalized);
 
   // 7. Normalize LaTeX delimiters (\(..\) -> $..$, \[..\] -> $$..$$)
   normalized = normalizeLatexDelimiters(normalized);
 
   // 8. In Option mode (MCQ option input):
-  // MathLive expects pure math without enclosing $ signs.
+  // MathLive expects pure math without option numbering prefixes or enclosing $ signs.
   if (mode === 'option') {
     let clean = normalized.trim();
-    if (clean.startsWith('$$') && clean.endsWith('$$') && clean.length >= 4) {
-      clean = clean.slice(2, -2).trim();
-    } else if (clean.startsWith('$') && clean.endsWith('$') && clean.length >= 2) {
-      clean = clean.slice(1, -1).trim();
-    }
+
+    // Strip leading option numbering prefixes:
+    // e.g. "1) ", "2) ", "(A) ", "(1) ", "a) ", "(iv) ", "1. ", "A. ", "Option A: "
+    clean = clean.replace(
+      /^\s*(?:Option\s+[1-4A-Da-d][:.)\s]+|(?:\([1-4A-Da-d]\)|\((?:i|ii|iii|iv|v)\)|(?:i|ii|iii|iv|v)\))\s*|(?:[1-4A-Da-d]\s*\))\s*|(?:[1-4A-Da-d]\s*\.)\s+)/i,
+      ''
+    ).trim();
+
+    // Strip all dollar signs ($ and $$) because MathLive operates in pure math mode
+    clean = clean.replace(/\$+/g, '').trim();
+
+    // Remove any trailing commas or semicolons copied from list formatting
+    clean = clean.replace(/[,;]+$/, '').trim();
+
+    // Normalize multiple spaces
+    clean = clean.replace(/\s{2,}/g, ' ').trim();
+
     return clean;
   }
 
@@ -1365,7 +1727,7 @@ export function normalizePastedMath(plainText = '', htmlText = '', options = {})
   // 10. Clean up extra spaces around dollar signs: e.g. "$   \frac{1}{2}   $" -> "$\frac{1}{2}$"
   normalized = normalized.replace(/(?<!\$)\$\s+([^$]+?)\s+\$(?!\$)/g, '$$$1$$');
 
-  // 11. Convert $$...$$ from MathType/TeX to inline-blended $...$ unless it is a multi-row environment
+  // 11. Convert $$...$$ to inline-blended $...$ unless it is a multi-row environment
   normalized = normalized.replace(/\$\$([\s\S]*?)\$\$/g, (m, inner) => {
     const clean = inner.trim();
     if (/\\begin\{(?:aligned|cases|matrix|pmatrix|bmatrix|vmatrix)/.test(clean)) {

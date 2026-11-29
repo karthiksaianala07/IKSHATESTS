@@ -2,13 +2,14 @@ import React, { useState, useRef } from 'react';
 import axios from 'axios';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
-import LatexRenderer from './LatexRenderer';
+import LatexRenderer from './LatexRenderView';
 import SmartMathInput from './MathTextEditor';
 import { supabase } from '../config/supabase';
 import { NCERT_CHAPTERS, getSubtopics } from '../config/ncertChapters';
 import { API_URL } from '../config/api';
 import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
+import ImageUploadDropZone from './ImageUploadDropZone';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -808,43 +809,11 @@ export default function QuestionBankDocumentUpload({ onQuestionsSaved }) {
                 </div>
 
                 {/* Diagram / Image */}
-                {q.image_url ? (
-                  <div className="p-3 bg-slate-900/60 rounded-xl border border-slate-800 flex flex-col items-center gap-2">
-                    <div className="flex items-center justify-between w-full">
-                      <p className="text-[9px] font-mono font-bold uppercase text-slate-400">Attached Diagram / Figure:</p>
-                      <div className="flex items-center gap-2">
-                        <label className="text-[10px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 cursor-pointer bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-800/40">
-                          <span className="material-symbols-outlined text-xs">{stagedImgUploading === idx ? 'sync' : 'upload'}</span>
-                          <span>{stagedImgUploading === idx ? 'Uploading...' : 'Replace'}</span>
-                          <input type="file" accept="image/*" onChange={(e) => handleStagedImageUpload(e, idx, 'main')} className="hidden" />
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => updateStagedQuestion(idx, 'image_url', null)}
-                          className="text-[10px] text-rose-400 hover:underline cursor-pointer"
-                        >
-                          Remove Diagram
-                        </button>
-                      </div>
-                    </div>
-                    <img src={q.image_url} alt="Extracted diagram" className="max-h-48 object-contain rounded-lg border border-slate-800" />
-                  </div>
-                ) : (
-                  <div className="pt-1">
-                    <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-slate-800 hover:border-cyan-500/50 bg-slate-900/50 hover:bg-slate-900 text-slate-300 hover:text-cyan-300 text-xs font-bold cursor-pointer transition-all inline-flex">
-                      <span className="material-symbols-outlined text-sm">
-                        {stagedImgUploading === idx ? 'sync' : 'add_photo_alternate'}
-                      </span>
-                      <span>{stagedImgUploading === idx ? 'Uploading...' : 'Upload Question Diagram'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleStagedImageUpload(e, idx, 'main')}
-                        className="hidden"
-                      />
-                    </label>
-                  </div>
-                )}
+                <ImageUploadDropZone
+                  label={`Question ${idx + 1} Diagram / Figure (Optional)`}
+                  imageUrl={q.image_url}
+                  onImageChange={(url) => updateStagedQuestion(idx, 'image_url', url)}
+                />
 
                 {/* MCQ Options */}
                 {(q.question_pattern || q.type) === 'MCQ' && (
@@ -880,44 +849,13 @@ export default function QuestionBankDocumentUpload({ onQuestionsSaved }) {
                                   minHeight="40px"
                                 />
                               </div>
-                              {/* Option Image Upload */}
-                              <label
-                                className={`w-8 h-8 flex items-center justify-center rounded-lg border border-dashed cursor-pointer transition-colors shrink-0 ${
-                                  optImg
-                                    ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-400'
-                                    : 'border-slate-800 hover:border-cyan-500/60 bg-slate-900 text-slate-400'
-                                }`}
-                                title={`Upload diagram for Option ${String.fromCharCode(65 + oIdx)}`}
-                              >
-                                <span className="material-symbols-outlined text-base">
-                                  {stagedOptUploading === `${idx}-${oIdx}` ? 'sync' : optImg ? 'check_circle' : 'add_photo_alternate'}
-                                </span>
-                                <input
-                                  type="file"
-                                  accept="image/*"
-                                  onChange={(e) => handleStagedImageUpload(e, idx, 'option', oIdx)}
-                                  className="hidden"
+                                {/* Option Image Upload / Drop / Paste */}
+                                <ImageUploadDropZone
+                                  variant="option"
+                                  imageUrl={optImg}
+                                  onImageChange={(url) => updateStagedOption(idx, oIdx, 'image_url', url)}
                                 />
-                              </label>
-                            </div>
-
-                            {/* Option image thumbnail and remove */}
-                            {optImg && (
-                              <div className="flex items-center gap-2 pl-8 pt-1">
-                                <img
-                                  src={optImg}
-                                  alt={`Option ${String.fromCharCode(65 + oIdx)}`}
-                                  className="max-h-12 border border-slate-800 rounded object-contain"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => updateStagedOption(idx, oIdx, 'image_url', null)}
-                                  className="text-[10px] text-rose-400 hover:underline cursor-pointer"
-                                >
-                                  Remove Image
-                                </button>
                               </div>
-                            )}
                           </div>
                         );
                       })}

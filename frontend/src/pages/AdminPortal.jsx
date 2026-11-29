@@ -13,7 +13,7 @@ import { Logo } from '../components/Logo';
 import { useAuth } from '../context/AuthContext';
 import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
-import LatexRenderer from '../components/LatexRenderer';
+import LatexRenderer from '../components/LatexRenderView';
 
 const DEFAULT_SERIES = [
   {
@@ -1679,7 +1679,7 @@ export default function AdminPortal() {
 
                           {(newQuestion.question_pattern || newQuestion.type) === 'MCQ' && (
                             <div className="space-y-3">
-                              <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block">MCQ Options (Docked Math Ribbon on Focus)</label>
+                              <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block">MCQ Options</label>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 {newQuestion.options.map((opt, i) => (
                                   <div key={i} className="flex gap-2 items-center">

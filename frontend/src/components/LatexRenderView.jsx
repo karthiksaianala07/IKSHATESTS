@@ -1,0 +1,197 @@
+import React from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+import { normalizeLatexDelimiters, convertUnicodeMathToLatex } from '../utils/mathPasteNormalizer';
+
+// Preprocessor to detect math formulas that are not wrapped in $ and wrap them.
+function autoWrapMath(text) {
+  if (!text) return text;
+  
+  // 1. Normalize LaTeX delimiters (\(..\) -> $..$, \[..\] -> $$..$$)
+  let normalized = normalizeLatexDelimiters(text);
+
+  // 2. Convert Unicode math characters (superscripts, subscripts, roots, Greek letters)
+  normalized = convertUnicodeMathToLatex(normalized);
+
+  // Normalize newline literals safely without touching LaTeX commands starting with \n
+  normalized = normalized.replace(/\\n(?![a-z])|\\n(?=(?:[ivx]+|[a-d])\))/g, '\n');
+
+  const trimmed = normalized.trim();
+  if ((trimmed.startsWith('$') && trimmed.endsWith('$')) || (trimmed.startsWith('$$') && trimmed.endsWith('$$'))) {
+    return normalized;
+  }
+
+  const stopWords = new Set([
+    'be', 'is', 'of', 'in', 'at', 'to', 'or', 'by', 'if', 'an', 'on', 'as', 'so', 'do', 'no', 'we', 'he', 'it', 'me', 'my', 'us', 'go',
+    'the', 'and', 'for', 'but', 'yet', 'nor', 'all', 'any', 'are', 'was', 'were', 'has', 'had', 'have', 'out', 'our', 'his', 'her', 'its',
+    'not', 'can', 'may', 'new', 'old', 'one', 'two', 'few', 'who', 'how', 'why', 'she', 'him', 'you', 'then', 'than', 'this', 'that', 'with'
+  ]);
+
+  // If the whole string is an unwrapped pure LaTeX formula (e.g. from an Option box), wrap it completely
+  const words = trimmed.toLowerCase().match(/\b[a-z]{2,}\b/g) || [];
+  const hasStopWord = words.some(w => stopWords.has(w));
+  if (!hasStopWord && (trimmed.startsWith('\\') || /\\(?:frac|sqrt|vec|lim|sum|int|pm|times|to|infty|displaystyle)\b/.test(trimmed))) {
+    return `$${trimmed}$`;
+  }
+  
+  // Split by existing math blocks ($ or $$) so we don't modify them
+  const parts = normalized.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
+  
+  const processedParts = parts.map((part, idx) => {
+    // If it's already a math block, keep it as is
+    if (idx % 2 === 1) return part;
+    
+    // Contiguous token-based math scanner
+    // Split text into tokens: commands, words, symbols, spaces
+    const tokenRegex = /(\\[a-zA-Z]+|[a-zA-Z]+|[0-9+=\-<>/*.,()\[\]!|':]+|\s+|.)/g;
+    const tokens = part.match(tokenRegex) || [];
+    
+    const isMathKeyword = (word) => {
+      const keywords = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'log', 'ln', 'lim', 'min', 'max', 'deg', 'exp', 'det', 'div', 'grad', 'curl']);
+      return keywords.has(word.toLowerCase());
+    };
+    
+    const isMathCompatible = (token, depth) => {
+      if (depth > 0) return true; // Inside {...}, everything belongs to the LaTeX command argument
+      if (/^\s+$/.test(token)) return true;
+      if (/^[0-9+=\-<>/*.,()\[\]!|':]+$/.test(token)) return true;
+      if (token.startsWith('\\')) return true;
+      if (/^[a-zA-Z]+$/.test(token)) {
+        const lower = token.toLowerCase();
+        return (token.length <= 2 && !stopWords.has(lower)) || isMathKeyword(token);
+      }
+      if (/^[\^_\\{}]$/.test(token)) return true;
+      return false;
+    };
+    
+    const isMathTrigger = (token) => {
+      if (token.startsWith('\\') && token !== '\\n' && token !== '\\t' && token !== '\\r') return true;
+      if (/^[\^_]$/.test(token)) return true;
+      return false;
+    };
+    
+    const blocks = [];
+    let i = 0;
+    while (i < tokens.length) {
+      if (isMathCompatible(tokens[i], 0)) {
+        let j = i;
+        let hasTrigger = false;
+        let braceDepth = 0;
+        while (j < tokens.length) {
+          const t = tokens[j];
+          if (t === '{') braceDepth++;
+          else if (t === '}' && braceDepth > 0) braceDepth--;
+
+          if (isMathTrigger(t)) hasTrigger = true;
+
+          if (!isMathCompatible(t, braceDepth) && braceDepth === 0) {
+            break;
+          }
+          j++;
+        }
+        
+        const blockTokens = tokens.slice(i, j);
+        
+        let startIdx = 0;
+        while (startIdx < blockTokens.length && /^\s+$/.test(blockTokens[startIdx])) {
+          startIdx++;
+        }
+        let endIdx = blockTokens.length;
+        while (endIdx > startIdx && /^\s+$/.test(blockTokens[endIdx - 1])) {
+          endIdx--;
+        }
+        
+        const trimmedBlock = blockTokens.slice(startIdx, endIdx);
+        const trimmedHasTrigger = trimmedBlock.some(t => isMathTrigger(t));
+        
+        if (trimmedHasTrigger && trimmedBlock.length > 0) {
+          for (let k = 0; k < startIdx; k++) {
+            blocks.push(blockTokens[k]);
+          }
+          const mathText = trimmedBlock.join('');
+          blocks.push(`$${mathText}$`);
+          for (let k = endIdx; k < blockTokens.length; k++) {
+            blocks.push(blockTokens[k]);
+          }
+        } else {
+          for (let k = i; k < j; k++) {
+            blocks.push(tokens[k]);
+          }
+        }
+        i = j;
+      } else {
+        blocks.push(tokens[i]);
+        i++;
+      }
+    }
+    
+    return blocks.join('');
+  });
+  
+  return processedParts.join('');
+}
+
+// Cleans LaTeX equation string for KaTeX compatibility
+function cleanLatexForKatex(latex) {
+  if (!latex) return '';
+  let cleaned = latex.trim();
+  // KaTeX supports 'aligned' instead of top-level 'align'
+  cleaned = cleaned.replace(/\\begin\{align\*?\}/g, '\\begin{aligned}');
+  cleaned = cleaned.replace(/\\end\{align\*?\}/g, '\\end{aligned}');
+  // Ensure math function operators have leading backslash: lim_{...} -> \lim_{...}
+  cleaned = cleaned.replace(/(?<!\\)\b(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)\b(?=\s*[_^(])/g, '\\$1');
+  return cleaned;
+}
+
+export default function LatexRenderer({ text = '', className = '' }) {
+  if (!text) return null;
+
+  // Preprocess text to wrap missing math blocks in $
+  const formattedText = autoWrapMath(text);
+
+  // Split text by block math ($$) and inline math ($)
+  const parts = formattedText.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
+
+  return (
+    <span className={className}>
+      {parts.map((part, index) => {
+        if (part.startsWith('$$') && part.endsWith('$$')) {
+          const rawMath = part.slice(2, -2);
+          const math = cleanLatexForKatex(rawMath);
+          try {
+            const html = katex.renderToString(math, { displayMode: true, throwOnError: false });
+            return <div key={index} dangerouslySetInnerHTML={{ __html: html }} className="my-3 overflow-x-auto animate-in fade-in" />;
+          } catch (e) {
+            console.error("KaTeX block math render error:", e);
+            return <span key={index}>{part}</span>;
+          }
+        } else if (part.startsWith('$') && part.endsWith('$')) {
+          const rawMath = part.slice(1, -1);
+          let math = cleanLatexForKatex(rawMath);
+          if (/\\(?:frac|dfrac|lim|sum|prod|int|iint|iiint|oint)\b/.test(math) && !math.startsWith('\\displaystyle') && !math.startsWith('\\textstyle')) {
+            math = `\\displaystyle ${math}`;
+          }
+          try {
+            const html = katex.renderToString(math, { displayMode: false, throwOnError: false });
+            return <span key={index} dangerouslySetInnerHTML={{ __html: html }} className="inline-block align-middle animate-in fade-in" />;
+          } catch (e) {
+            console.error("KaTeX inline math render error:", e);
+            return <span key={index}>{part}</span>;
+          }
+        }
+        
+        // Render raw text with line breaks preserved
+        return (
+          <span key={index}>
+            {part.split('\n').map((line, lineIdx) => (
+              <React.Fragment key={lineIdx}>
+                {lineIdx > 0 && <br />}
+                {line}
+              </React.Fragment>
+            ))}
+          </span>
+        );
+      })}
+    </span>
+  );
+}

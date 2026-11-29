@@ -5,12 +5,13 @@ import axios from 'axios';
 import { API_URL } from '../config/api';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
-import LatexRenderer from '../components/LatexRenderer';
+import LatexRenderer from '../components/LatexRenderView';
 import { supabase } from '../config/supabase';
 import { NCERT_CHAPTERS, getSubtopics } from '../config/ncertChapters';
 import SmartMathInput from '../components/MathTextEditor';
 import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
+import ImageUploadDropZone from '../components/ImageUploadDropZone';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -881,9 +882,9 @@ export default function AddTestPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-col md:flex-row gap-4 items-center bg-[#001f54]/40 p-4 rounded-2xl border border-[#034078]/40 shadow-sm">
+                <div className="bg-[#001f54]/40 p-4 rounded-2xl border border-[#034078]/40 shadow-sm space-y-3.5">
                   {/* Search Bar */}
-                  <div className="relative flex-1 w-full">
+                  <div className="relative w-full">
                     <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-[#fefcfb]/40 text-lg">search</span>
                     <input
                       type="text"
@@ -894,14 +895,15 @@ export default function AddTestPage() {
                     />
                   </div>
 
-                  {/* Subject Dropdown */}
-                  <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto items-center flex-shrink-0">
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-[#fefcfb]/70 whitespace-nowrap">Subject:</span>
+                  {/* Filter Controls Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 w-full">
+                    {/* Subject Dropdown */}
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate">Subject</label>
                       <select
                         value={selectedSubjectFilter}
                         onChange={e => handleSubjectChange(e.target.value)}
-                        className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-black focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer"
+                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer truncate"
                       >
                         <option value="All">All Subjects</option>
                         <option value="Physics">Physics</option>
@@ -912,8 +914,8 @@ export default function AddTestPage() {
                     </div>
 
                     {/* Chapter Dropdown */}
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-[#fefcfb]/70 whitespace-nowrap">Chapter:</span>
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate">Chapter</label>
                       <select
                         value={selectedChapterFilter}
                         onChange={e => {
@@ -922,7 +924,7 @@ export default function AddTestPage() {
                           setPage(1);
                         }}
                         disabled={selectedSubjectFilter === 'All'}
-                        className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-black focus:outline-none focus:border-[#1282a2] transition-colors disabled:opacity-40 disabled:bg-[#001f54]/30 cursor-pointer max-w-[200px] truncate"
+                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors disabled:opacity-40 disabled:bg-[#001f54]/30 cursor-pointer truncate"
                       >
                         <option value="All">All Chapters</option>
                         {selectedSubjectFilter !== 'All' && (NCERT_CHAPTERS[selectedSubjectFilter] || []).map(ch => (
@@ -932,8 +934,8 @@ export default function AddTestPage() {
                     </div>
 
                     {/* Sub-topic Dropdown */}
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-[#fefcfb]/70 whitespace-nowrap">Sub-topic:</span>
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate">Sub-topic</label>
                       <select
                         value={selectedSubtopicFilter}
                         onChange={e => {
@@ -941,7 +943,7 @@ export default function AddTestPage() {
                           setPage(1);
                         }}
                         disabled={selectedSubjectFilter === 'All'}
-                        className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-black focus:outline-none focus:border-[#1282a2] transition-colors disabled:opacity-40 disabled:bg-[#001f54]/30 cursor-pointer max-w-[220px] truncate"
+                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors disabled:opacity-40 disabled:bg-[#001f54]/30 cursor-pointer truncate"
                       >
                         <option value="All">All Sub-topics</option>
                         {selectedSubjectFilter !== 'All' && getSubtopics(selectedSubjectFilter, selectedChapterFilter !== 'All' ? selectedChapterFilter : null).map(st => (
@@ -951,15 +953,15 @@ export default function AddTestPage() {
                     </div>
 
                     {/* Level Dropdown */}
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-[#fefcfb]/70 whitespace-nowrap">Level:</span>
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate">Level</label>
                       <select
                         value={selectedLevelFilter}
                         onChange={e => {
                           setSelectedLevelFilter(e.target.value);
                           setPage(1);
                         }}
-                        className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-black focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer"
+                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer truncate"
                       >
                         <option value="All">All Levels</option>
                         <option value="Easy">Easy</option>
@@ -969,15 +971,15 @@ export default function AddTestPage() {
                     </div>
 
                     {/* Exam Pattern Dropdown */}
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-[#fefcfb]/70 whitespace-nowrap">Exam Pattern:</span>
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate">Exam Pattern</label>
                       <select
                         value={selectedExamPatternFilter}
                         onChange={e => {
                           setSelectedExamPatternFilter(e.target.value);
                           setPage(1);
                         }}
-                        className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-black focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer"
+                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer truncate"
                       >
                         <option value="All">All Exam Patterns</option>
                         <option value="JEE Main">JEE Main</option>
@@ -987,15 +989,15 @@ export default function AddTestPage() {
                     </div>
 
                     {/* Question Pattern Dropdown */}
-                    <div className="flex items-center gap-2 w-full sm:w-auto">
-                      <span className="text-xs font-bold text-[#fefcfb]/70 whitespace-nowrap">Pattern:</span>
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate">Pattern</label>
                       <select
                         value={selectedQuestionPatternFilter}
                         onChange={e => {
                           setSelectedQuestionPatternFilter(e.target.value);
                           setPage(1);
                         }}
-                        className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-black focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer"
+                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer truncate"
                       >
                         <option value="All">All Patterns</option>
                         <option value="MCQ">MCQ</option>
@@ -1280,34 +1282,11 @@ export default function AddTestPage() {
                     )}
                   </div>
 
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Main Image Asset (Optional)</label>
-                    <div className="flex flex-col gap-2">
-                      <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-[#034078]/60 rounded-xl cursor-pointer hover:bg-[#034078]/30 hover:border-[#1282a2] transition-all duration-300 group">
-                        <div className="flex flex-col items-center justify-center pt-2 pb-2">
-                          <span className={`material-symbols-outlined text-2xl mb-1 ${manualQuestion.image_url ? 'text-emerald-400' : 'text-[#fefcfb]/50 group-hover:text-[#1282a2] transition-colors'}`}>
-                            {manualUploading ? 'cloud_sync' : manualQuestion.image_url ? 'check_circle' : 'cloud_upload'}
-                          </span>
-                          <p className="text-xs font-bold text-[#fefcfb]/60 group-hover:text-[#1282a2] transition-colors">
-                            {manualUploading ? 'Processing...' : manualQuestion.image_url ? 'Image Attached' : 'Click to upload main image'}
-                          </p>
-                        </div>
-                        <input type="file" accept="image/*" onChange={(e) => handleManualImageUpload(e, 'main')} className="hidden" />
-                      </label>
-                      {manualQuestion.image_url && (
-                        <div className="flex items-center gap-2 mt-1">
-                          <img src={manualQuestion.image_url} alt="Attached asset" className="max-h-20 rounded border border-[#034078]/50 object-contain" />
-                          <button 
-                            type="button" 
-                            onClick={() => setManualQuestion({ ...manualQuestion, image_url: '' })}
-                            className="text-xs font-bold text-red-400 hover:underline cursor-pointer"
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                  <ImageUploadDropZone
+                    label="Main Image Asset (Optional)"
+                    imageUrl={manualQuestion.image_url}
+                    onImageChange={(url) => setManualQuestion(prev => ({ ...prev, image_url: url || '' }))}
+                  />
 
                   <div className="space-y-2">
                     <SmartMathInput
@@ -1353,26 +1332,15 @@ export default function AddTestPage() {
                                 minHeight="42px"
                               />
                             </div>
-                            <label className={`w-10 h-10 shrink-0 flex items-center justify-center border border-dashed rounded-lg cursor-pointer transition-colors ${opt.image_url ? 'bg-emerald-950/40 border-emerald-500/50 font-bold' : 'border-[#034078]/60 hover:border-[#1282a2] bg-[#001f54]/40'}`}>
-                               <span className={`material-symbols-outlined text-lg ${opt.image_url ? 'text-emerald-400' : 'text-[#fefcfb]/40'}`}>
-                                 {manualOptUploading === i ? 'sync' : opt.image_url ? 'check_circle' : 'add_photo_alternate'}
-                               </span>
-                               <input type="file" accept="image/*" onChange={(e) => handleManualImageUpload(e, 'option', i)} className="hidden" />
-                            </label>
-                            {opt.image_url && (
-                              <button 
-                                type="button" 
-                                onClick={() => {
-                                  const newOpts = [...manualQuestion.options];
-                                  newOpts[i] = { ...newOpts[i], image_url: '' };
-                                  setManualQuestion({...manualQuestion, options: newOpts});
-                                }}
-                                className="text-xs text-red-400 hover:underline px-1 cursor-pointer font-bold"
-                                title="Remove Image"
-                              >
-                                Remove
-                              </button>
-                            )}
+                            <ImageUploadDropZone
+                              variant="option"
+                              imageUrl={opt.image_url}
+                              onImageChange={(url) => {
+                                const newOpts = [...manualQuestion.options];
+                                newOpts[i] = { ...newOpts[i], image_url: url || '' };
+                                setManualQuestion(prev => ({ ...prev, options: newOpts }));
+                              }}
+                            />
                           </div>
                         ))}
                       </div>
@@ -1648,47 +1616,13 @@ export default function AddTestPage() {
                             </div>
                           </div>
                         )}
-                        {eq.image_url ? (
-                          <div className="mt-2 p-3 bg-[#001f54]/60 rounded-lg border border-[#034078]/50 flex flex-col items-center">
-                            <div className="flex items-center justify-between w-full mb-2">
-                              <p className="text-[10px] uppercase font-bold text-[#1282a2] flex items-center gap-1">
-                                <span className="material-symbols-outlined text-xs">image</span>
-                                Attached Diagram / Illustration:
-                              </p>
-                              <div className="flex items-center gap-2">
-                                <label className="text-[10px] text-cyan-300 hover:text-cyan-200 flex items-center gap-0.5 cursor-pointer bg-[#1282a2]/20 px-2 py-0.5 rounded border border-[#1282a2]/40">
-                                  <span className="material-symbols-outlined text-xs">{extractImgUploading === i ? 'sync' : 'upload'}</span>
-                                  <span>{extractImgUploading === i ? 'Uploading...' : 'Replace'}</span>
-                                  <input type="file" accept="image/*" onChange={(e) => handleExtractedImageUpload(e, i, 'main')} className="hidden" />
-                                </label>
-                                <button
-                                  type="button"
-                                  onClick={() => updateExtractedQuestion(i, 'image_url', null)}
-                                  className="text-[10px] text-red-400 hover:text-red-300 flex items-center gap-0.5 cursor-pointer bg-red-950/30 px-1.5 py-0.5 rounded border border-red-900/40"
-                                  title="Remove Diagram"
-                                >
-                                  <span className="material-symbols-outlined text-xs">close</span> Remove
-                                </button>
-                              </div>
-                            </div>
-                            <img src={eq.image_url} alt={`Diagram for Question ${i + 1}`} className="max-h-56 object-contain rounded-md border border-[#034078]/40 bg-black/40 p-1" />
-                          </div>
-                        ) : (
-                          <div className="mt-2 flex items-center gap-2">
-                            <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-dashed border-[#1282a2]/60 hover:border-[#1282a2] bg-[#001f54]/40 hover:bg-[#001f54]/70 text-cyan-300 text-xs font-bold cursor-pointer transition-all">
-                              <span className="material-symbols-outlined text-sm">
-                                {extractImgUploading === i ? 'sync' : 'add_photo_alternate'}
-                              </span>
-                              <span>{extractImgUploading === i ? 'Uploading...' : 'Upload Question Diagram'}</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) => handleExtractedImageUpload(e, i, 'main')}
-                                className="hidden"
-                              />
-                            </label>
-                          </div>
-                        )}
+                        <div className="mt-2">
+                          <ImageUploadDropZone
+                            label={`Question ${i + 1} Diagram / Image Asset (Optional)`}
+                            imageUrl={eq.image_url}
+                            onImageChange={(url) => updateExtractedQuestion(i, 'image_url', url)}
+                          />
+                        </div>
                       </div>
 
                       <div className="mb-4 space-y-2">
@@ -1743,42 +1677,21 @@ export default function AddTestPage() {
                                       minHeight="40px"
                                     />
                                   </div>
-                                  {/* Option Image Upload Button */}
-                                  <label
-                                    className={`w-8 h-8 flex items-center justify-center rounded-lg border border-dashed cursor-pointer transition-colors shrink-0 ${
-                                      optImg ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-400' : 'border-[#034078] hover:border-[#1282a2] bg-[#001f54]/40 text-slate-400'
-                                    }`}
-                                    title={`Upload image for Option ${String.fromCharCode(65 + oIndex)}`}
-                                  >
-                                    <span className="material-symbols-outlined text-base">
-                                      {extractOptUploading === `${i}-${oIndex}` ? 'sync' : optImg ? 'check_circle' : 'add_photo_alternate'}
-                                    </span>
-                                    <input
-                                      type="file"
-                                      accept="image/*"
-                                      onChange={(e) => handleExtractedImageUpload(e, i, 'option', oIndex)}
-                                      className="hidden"
-                                    />
-                                  </label>
+                                  {/* Option Image Upload / Drop / Paste Button */}
+                                  <ImageUploadDropZone
+                                    variant="option"
+                                    imageUrl={optImg}
+                                    onImageChange={(url) => {
+                                      const next = [...extractedQuestions];
+                                      if (isOptObj) {
+                                        next[i].options[oIndex] = { ...next[i].options[oIndex], image_url: url || null };
+                                      } else {
+                                        next[i].options[oIndex] = { text: optText, image_url: url || null };
+                                      }
+                                      setExtractedQuestions(next);
+                                    }}
+                                  />
                                 </div>
-                                {optImg && (
-                                  <div className="flex items-center gap-2 ml-6">
-                                    <img src={optImg} alt={`Option ${String.fromCharCode(65 + oIndex)}`} className="max-h-12 border border-[#034078]/50 rounded object-contain" />
-                                    <button 
-                                      type="button" 
-                                      onClick={() => {
-                                        const next = [...extractedQuestions];
-                                        if (isOptObj) {
-                                          next[i].options[oIndex] = { ...next[i].options[oIndex], image_url: null };
-                                        }
-                                        setExtractedQuestions(next);
-                                      }}
-                                      className="text-[10px] font-bold text-red-400 hover:underline cursor-pointer"
-                                    >
-                                      Remove Image
-                                    </button>
-                                  </div>
-                                )}
                               </div>
                             );
                           })}

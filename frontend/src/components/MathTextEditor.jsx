@@ -66,11 +66,10 @@ function createMathAtomNode(doc, latex, isBlock = false, isEditing = false) {
   span.dataset.math = '1';
   span.dataset.latex = stripDisplayStyle(latex);
   if (isBlock) span.dataset.display = 'block';
-  span.className = `smart-math-atom inline-block align-middle mx-0.5 px-1 py-0.5 rounded transition-colors cursor-pointer select-none ${
-    isEditing
-      ? 'bg-[#1282a2]/25 ring-1 ring-[#1282a2]'
-      : 'hover:bg-[#1282a2]/15'
-  }`;
+  span.className = `smart-math-atom inline-block align-middle mx-0.5 px-1 py-0.5 rounded transition-colors cursor-pointer select-none ${isEditing
+    ? 'bg-[#1282a2]/25 ring-1 ring-[#1282a2]'
+    : 'hover:bg-[#1282a2]/15'
+    }`;
   span.title = 'Click to edit formula visually';
   span.innerHTML = renderAtomHtml(latex);
   return span;
@@ -274,7 +273,7 @@ export default function MathTextEditor({
       setTimeout(() => {
         try {
           mf.focus();
-        } catch (e) {}
+        } catch (e) { }
       }, 30);
     }
   }, [editingMathLatex !== null]);
@@ -327,6 +326,7 @@ export default function MathTextEditor({
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^[ \t]*%[^\r\n]*(?:\r?\n|$)/gm, '')
       .trim();
+
     if (cleanPlain.length > 0) return true;
     if (
       htmlText &&
@@ -344,29 +344,32 @@ export default function MathTextEditor({
   const processFormulaImage = async (imgSource, onSuccessLatex, onFallbackUrl) => {
     const runWithBase64 = async (base64Data) => {
       let finalUrl = base64Data;
-      try {
-        const uploadRes = await axios.post(`${API_URL}/api/admin/upload-image`, {
-          base64Data,
-          filename: `pasted_formula_${Date.now()}.png`
-        });
-        if (uploadRes.data?.publicUrl) {
-          finalUrl = uploadRes.data.publicUrl;
-        }
-      } catch (upErr) {
+
+      // Kick off upload and OCR in parallel for fast formula recognition
+      const uploadPromise = axios.post(`${API_URL}/api/admin/upload-image`, {
+        base64Data,
+        filename: `pasted_formula_${Date.now()}.png`
+      }).then(res => res.data?.publicUrl).catch(upErr => {
         console.warn('[MathTextEditor] Image upload warning:', upErr.message);
-      }
+        return null;
+      });
 
       let transcribedLatex = null;
       try {
-        const ocrRes = await axios.post(`${API_URL}/api/admin/ocr-formula`, {
-          image: finalUrl
-        });
+        const ocrRes = await axios.post(
+          `${API_URL}/api/admin/ocr-formula`,
+          { image: base64Data },
+          { timeout: 3500 }
+        );
         if (ocrRes.data?.success && ocrRes.data?.latex) {
           transcribedLatex = ocrRes.data.latex.trim();
         }
       } catch (ocrErr) {
-        console.log('[MathTextEditor] OCR transcription skipped:', ocrErr.message);
+        console.warn('[MathTextEditor] Fast OCR timeout or skipped:', ocrErr.message);
       }
+
+      const uploadedUrl = await uploadPromise;
+      if (uploadedUrl) finalUrl = uploadedUrl;
 
       if (transcribedLatex) {
         onSuccessLatex(transcribedLatex, finalUrl);
@@ -453,6 +456,67 @@ export default function MathTextEditor({
     const plainText = clipboardData.getData('text/plain') || '';
     const htmlText = clipboardData.getData('text/html') || '';
     const clipboardImage = extractClipboardImage(clipboardData, htmlText);
+
+    // 1. Check if pasted HTML contains native OMML/MathML (Word in-built equations)
+    const hasNativeMath =
+      htmlText &&
+      (htmlText.includes('m:oMath') ||
+        htmlText.includes('omath') ||
+        htmlText.includes('<math') ||
+        htmlText.includes('class="katex') ||
+        htmlText.includes('class="MathJax'));
+
+    // 2. Check if pasted HTML contains MathType OLE / local clip images
+    const hasWordMathImages =
+      htmlText &&
+      (htmlText.includes('Equation.DSMT4') ||
+        htmlText.includes('.wmz') ||
+        htmlText.includes('.wmf') ||
+        (htmlText.includes('file:///') && (htmlText.includes('.wmz') || htmlText.includes('.wmf'))) ||
+        (htmlText.includes('xmlns:v="urn:schemas-microsoft-com:vml"') && htmlText.includes('<v:imagedata')));
+
+    if (hasWordMathImages) {
+      e.preventDefault();
+      e.stopPropagation();
+      saveSelection();
+
+      const editor = editorRef.current;
+      const doc = editor?.ownerDocument || document;
+      const placeholderSpan = doc.createElement('span');
+      placeholderSpan.textContent = ' ⏳ [Processing Word Formulas...] ';
+      placeholderSpan.className = 'text-amber-300 text-xs font-mono';
+
+      const sel = window.getSelection();
+      if (savedRangeRef.current && editor?.contains(savedRangeRef.current.commonAncestorContainer)) {
+        savedRangeRef.current.deleteContents();
+        savedRangeRef.current.insertNode(placeholderSpan);
+      } else {
+        editor?.appendChild(placeholderSpan);
+      }
+
+      try {
+        const res = await axios.post(`${API_URL}/api/admin/resolve-word-math`, {
+          htmlText,
+          plainText
+        }, { timeout: 30000 });
+
+        if (placeholderSpan.parentNode) {
+          placeholderSpan.parentNode.removeChild(placeholderSpan);
+        }
+
+        const resolvedHtml = res.data?.resolvedHtml || htmlText;
+        const normalized = normalizePastedMath(plainText, resolvedHtml, { mode: 'rich' });
+        if (normalized && normalized.trim().length > 0) {
+          insertNormalizedAtCaret(normalized);
+          return;
+        }
+      } catch (err) {
+        console.warn('[MathTextEditor] resolve-word-math error:', err.message);
+        if (placeholderSpan.parentNode) {
+          placeholderSpan.parentNode.removeChild(placeholderSpan);
+        }
+      }
+    }
 
     if (hasUsableMathOrText(plainText, htmlText)) {
       const normalized = normalizePastedMath(plainText, htmlText, { mode: 'rich' });
@@ -580,29 +644,79 @@ export default function MathTextEditor({
     const htmlText = clipboardData.getData('text/html') || '';
     const clipboardImage = extractClipboardImage(clipboardData, htmlText);
 
+    const hasWordMathImages =
+      htmlText.includes('Equation.DSMT4') ||
+      htmlText.includes('.wmz') ||
+      htmlText.includes('.wmf') ||
+      (htmlText.includes('xmlns:v="urn:schemas-microsoft-com:vml"') && htmlText.includes('<v:imagedata'));
+
+    const hasNativeMath =
+      htmlText.includes('m:oMath') ||
+      htmlText.includes('omath') ||
+      htmlText.includes('<math') ||
+      plainText.includes('m:oMath') ||
+      plainText.includes('<math');
+
+    const applyOptionValue = (latexVal) => {
+      const mf = mathfieldRef.current;
+      const clean = stripDisplayStyle(latexVal || '');
+      optionLastEmittedRef.current = clean;
+      if (mf) {
+        if (typeof mf.setValue === 'function') {
+          mf.setValue(withDisplayStyle(clean), { format: 'latex' });
+        } else {
+          mf.value = withDisplayStyle(clean);
+        }
+        try {
+          mf.dispatchEvent(new Event('input', { bubbles: true }));
+        } catch (err) {}
+      }
+      onChange(clean);
+    };
+
+    // 1. MathType OLE / WMF Word graphics
+    if (hasWordMathImages) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation?.();
+      setIsTranscribing(true);
+
+      try {
+        const res = await axios.post(`${API_URL}/api/admin/resolve-word-math`, {
+          htmlText,
+          plainText
+        }, { timeout: 30000 });
+
+        const resolvedHtml = res.data?.resolvedHtml || htmlText;
+        const normalized = normalizePastedMath(plainText, resolvedHtml, { mode: 'option' });
+        if (normalized && normalized.trim().length > 0) {
+          applyOptionValue(normalized);
+          return;
+        }
+      } catch (err) {
+        console.warn('[MathTextEditor:option] resolve-word-math error:', err.message);
+      } finally {
+        setIsTranscribing(false);
+      }
+    }
+
+    // 2. Native Word OMML, MathML, LaTeX, or plain math / text
     if (hasUsableMathOrText(plainText, htmlText)) {
       const normalized = normalizePastedMath(plainText, htmlText, { mode: 'option' });
       if (normalized && normalized.trim().length > 0) {
         e.preventDefault();
         e.stopPropagation();
-        const mf = mathfieldRef.current;
-        if (mf) {
-          if (typeof mf.insert === 'function') {
-            mf.insert(normalized, { mode: 'math', format: 'latex' });
-          } else {
-            mf.setValue(withDisplayStyle(normalized), { format: 'latex' });
-          }
-          mf.dispatchEvent(new Event('input', { bubbles: true }));
-        } else {
-          onChange(normalized);
-        }
+        e.stopImmediatePropagation?.();
+        applyOptionValue(normalized);
         return;
       }
     }
 
+    // 3. Pasted formula image
     if (clipboardImage) {
       e.preventDefault();
       e.stopPropagation();
+      e.stopImmediatePropagation?.();
       setIsTranscribing(true);
       await processFormulaImage(
         clipboardImage,
@@ -611,19 +725,29 @@ export default function MathTextEditor({
           let clean = stripDisplayStyle(latex.trim());
           if (clean.startsWith('$$') && clean.endsWith('$$') && clean.length >= 4) clean = clean.slice(2, -2).trim();
           else if (clean.startsWith('$') && clean.endsWith('$') && clean.length >= 2) clean = clean.slice(1, -1).trim();
-          const mf = mathfieldRef.current;
-          if (mf) {
-            if (typeof mf.insert === 'function') mf.insert(clean, { mode: 'math', format: 'latex' });
-            else mf.setValue(withDisplayStyle(clean), { format: 'latex' });
-            mf.dispatchEvent(new Event('input', { bubbles: true }));
-          } else {
-            onChange(clean);
-          }
+          applyOptionValue(clean);
         },
         () => setIsTranscribing(false)
       );
     }
   }, [onChange]);
+
+  // Intercept paste in capture phase on <math-field> so MathLive's internal shadow-DOM keyboardSink
+  // does not consume or mangle Word formulas before our normalizer processes them.
+  useEffect(() => {
+    if (mode !== 'option') return;
+    const mf = mathfieldRef.current;
+    if (!mf) return;
+
+    const onCapturePaste = (e) => {
+      handleOptionPaste(e);
+    };
+
+    mf.addEventListener('paste', onCapturePaste, { capture: true });
+    return () => {
+      mf.removeEventListener('paste', onCapturePaste, { capture: true });
+    };
+  }, [mode, handleOptionPaste]);
 
   const handleEditorClick = useCallback((e) => {
     const atomEl = e.target.closest?.('[data-math="1"]');
@@ -799,11 +923,11 @@ export default function MathTextEditor({
   if (mode === 'option') {
     return (
       <div
-        className={`relative flex flex-col rounded-lg transition-all duration-200 border ${
-          isFocused
-            ? 'border-[#1282a2] ring-1 ring-[#1282a2] bg-[#001f54]/90 shadow-md'
-            : 'border-[#034078]/60 hover:border-[#1282a2]/50 bg-[#001f54]/70'
-        }`}
+        className={`w-full relative flex items-center rounded-lg transition-colors duration-150 border ${isFocused
+          ? 'border-[#1282a2] ring-1 ring-[#1282a2] bg-[#001f54]/90'
+          : 'border-[#034078]/60 hover:border-[#1282a2]/50 bg-[#001f54]/70'
+          }`}
+        style={{ minHeight }}
         onFocus={() => setIsFocused(true)}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) {
@@ -812,21 +936,22 @@ export default function MathTextEditor({
         }}
       >
         {mathLiveCleanStyles}
-        {isFocused && (
-          <DockedMathRibbon
-            onInsert={handleInsert}
-            onAction={handleRibbonAction}
-          />
+
+        {isTranscribing && (
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] text-amber-300 font-mono flex items-center gap-1 animate-pulse bg-amber-950/90 rounded border border-amber-500/30 z-10 pointer-events-none shadow">
+            <span className="material-symbols-outlined text-xs">auto_awesome</span>
+            Resolving...
+          </div>
         )}
 
-        <div className="p-1">
+        <div className="w-full px-2 py-0.5">
           <math-field
             ref={mathfieldRef}
             style={{
               display: 'block',
               width: '100%',
-              minHeight: '42px',
-              padding: '6px 10px',
+              minHeight: '34px',
+              padding: '4px 6px',
               color: '#ffffff',
               fontSize: '1rem',
               outline: 'none',
@@ -856,11 +981,10 @@ export default function MathTextEditor({
 
   return (
     <div
-      className={`w-full flex flex-col rounded-xl border transition-all duration-200 ${
-        isFocused || editingMathLatex !== null
-          ? 'border-[#1282a2] ring-1 ring-[#1282a2] bg-[#001f54]/85 shadow-lg'
-          : 'border-[#034078]/60 hover:border-[#1282a2]/50 bg-[#001f54]/60'
-      }`}
+      className={`w-full flex flex-col rounded-xl border transition-all duration-200 ${isFocused || editingMathLatex !== null
+        ? 'border-[#1282a2] ring-1 ring-[#1282a2] bg-[#001f54]/85 shadow-lg'
+        : 'border-[#034078]/60 hover:border-[#1282a2]/50 bg-[#001f54]/60'
+        }`}
       onFocus={() => setIsFocused(true)}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) {
