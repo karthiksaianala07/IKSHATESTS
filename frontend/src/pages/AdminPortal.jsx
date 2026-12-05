@@ -1840,20 +1840,20 @@ export default function AdminPortal() {
                     </p>
                   </div>
 
-                  <div className="flex flex-col lg:flex-row gap-8 items-start">
+                  <div className="flex flex-col lg:flex-row gap-5 items-start">
                     {/* Workspace Navigation */}
-                    <nav className="w-full lg:w-64 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-visible pb-4 lg:pb-0 scrollbar-none flex-shrink-0">
+                    <nav className="w-full lg:w-52 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-4 lg:pb-0 scrollbar-none flex-shrink-0">
                       <button
                         type="button"
                         onClick={() => setWorkspaceTab('students')}
-                        className={`whitespace-nowrap flex items-center justify-between px-4 py-3 rounded-xl text-xs uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
+                        className={`whitespace-nowrap flex items-center justify-between px-3 py-2.5 rounded-xl text-[11px] uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
                           workspaceTab === 'students'
                             ? 'bg-primary/15 text-primary border-l-4 border-primary bg-[#060913]'
                             : 'text-slate-400 hover:bg-slate-900/30 hover:text-slate-200 bg-transparent'
                         }`}
                       >
-                        <div className="flex items-center gap-3">
-                          <span className="material-symbols-outlined text-[18px]">group</span>
+                        <div className="flex items-center gap-2.5">
+                          <span className="material-symbols-outlined text-[17px]">group</span>
                           <span>Student Accounts</span>
                         </div>
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-800 text-cyan-200 font-mono font-bold">
@@ -1864,52 +1864,52 @@ export default function AdminPortal() {
                       <button
                         type="button"
                         onClick={() => setWorkspaceTab('branding')}
-                        className={`whitespace-nowrap flex items-center gap-3 px-4 py-3 rounded-xl text-xs uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
+                        className={`whitespace-nowrap flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[11px] uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
                           workspaceTab === 'branding'
                             ? 'bg-primary/15 text-primary border-l-4 border-primary bg-[#060913]'
                             : 'text-slate-400 hover:bg-slate-900/30 hover:text-slate-200 bg-transparent'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[18px]">branding_watermark</span>
+                        <span className="material-symbols-outlined text-[17px]">branding_watermark</span>
                         <span>Platform Branding</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setWorkspaceTab('payments')}
-                        className={`whitespace-nowrap flex items-center gap-3 px-4 py-3 rounded-xl text-xs uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
+                        className={`whitespace-nowrap flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[11px] uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
                           workspaceTab === 'payments'
                             ? 'bg-primary/15 text-primary border-l-4 border-primary bg-[#060913]'
                             : 'text-slate-400 hover:bg-slate-900/30 hover:text-slate-200 bg-transparent'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[18px]">payments</span>
+                        <span className="material-symbols-outlined text-[17px]">payments</span>
                         <span>Payment Integration</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setWorkspaceTab('notifications')}
-                        className={`whitespace-nowrap flex items-center gap-3 px-4 py-3 rounded-xl text-xs uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
+                        className={`whitespace-nowrap flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[11px] uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
                           workspaceTab === 'notifications'
                             ? 'bg-primary/15 text-primary border-l-4 border-primary bg-[#060913]'
                             : 'text-slate-400 hover:bg-slate-900/30 hover:text-slate-200 bg-transparent'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[18px]">notifications_active</span>
+                        <span className="material-symbols-outlined text-[17px]">notifications_active</span>
                         <span>Notifications</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setWorkspaceTab('access')}
-                        className={`whitespace-nowrap flex items-center gap-3 px-4 py-3 rounded-xl text-xs uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
+                        className={`whitespace-nowrap flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[11px] uppercase tracking-wider font-bold transition-all w-full text-left cursor-pointer border-none ${
                           workspaceTab === 'access'
                             ? 'bg-primary/15 text-primary border-l-4 border-primary bg-[#060913]'
                             : 'text-slate-400 hover:bg-slate-900/30 hover:text-slate-200 bg-transparent'
                         }`}
                       >
-                        <span className="material-symbols-outlined text-[18px]">admin_panel_settings</span>
+                        <span className="material-symbols-outlined text-[17px]">admin_panel_settings</span>
                         <span>Access Control</span>
                       </button>
                     </nav>
@@ -2106,24 +2106,24 @@ export default function AdminPortal() {
 
                                 return (
                                   <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
+                                    <table className="w-full text-left border-collapse table-auto">
                                       <thead>
                                         <tr className="border-b border-slate-900 bg-slate-950/70 text-[10px] font-mono uppercase text-slate-400 tracking-wider">
-                                          <th className="py-3.5 px-4 font-bold">User ID</th>
-                                          <th className="py-3.5 px-4 font-bold">Student Name & Email</th>
-                                          <th className="py-3.5 px-4 font-bold">Class & Batch</th>
-                                          <th className="py-3.5 px-4 font-bold">Target Exam</th>
-                                          <th className="py-3.5 px-4 font-bold text-center">Tests Taken</th>
-                                          <th className="py-3.5 px-4 font-bold">Contact</th>
-                                          <th className="py-3.5 px-4 font-bold text-right">Actions</th>
+                                          <th className="py-3 px-2.5 font-bold">User ID</th>
+                                          <th className="py-3 px-2.5 font-bold">Student Name & Email</th>
+                                          <th className="py-3 px-2.5 font-bold">Class & Batch</th>
+                                          <th className="py-3 px-2.5 font-bold text-center">Track</th>
+                                          <th className="py-3 px-2.5 font-bold text-center">Tests</th>
+                                          <th className="py-3 px-2.5 font-bold">Contact</th>
+                                          <th className="py-3 px-2.5 font-bold text-right">Actions</th>
                                         </tr>
                                       </thead>
                                       <tbody className="divide-y divide-slate-900/60 text-xs">
                                         {filtered.map((student) => (
                                           <tr key={student.id} className="hover:bg-slate-900/30 transition-colors group">
                                             {/* User ID */}
-                                            <td className="py-3.5 px-4 font-mono font-bold text-[#1282a2] whitespace-nowrap">
-                                              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#1282a2]/10 border border-[#1282a2]/30">
+                                            <td className="py-3 px-2.5 font-mono font-bold text-[#1282a2] whitespace-nowrap">
+                                              <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#1282a2]/10 border border-[#1282a2]/30 text-[11px]">
                                                 <span>{student.user_id}</span>
                                                 <button
                                                   type="button"
@@ -2134,34 +2134,34 @@ export default function AdminPortal() {
                                                   className="text-slate-400 hover:text-white transition-colors cursor-pointer border-none bg-transparent p-0 flex items-center"
                                                   title="Copy User ID"
                                                 >
-                                                  <span className="material-symbols-outlined text-[13px]">content_copy</span>
+                                                  <span className="material-symbols-outlined text-[12px]">content_copy</span>
                                                 </button>
                                               </div>
                                             </td>
 
                                             {/* Name & Email */}
-                                            <td className="py-3.5 px-4">
-                                              <div className="font-bold text-slate-100 flex items-center gap-2">
-                                                <span>{student.full_name}</span>
+                                            <td className="py-3 px-2.5 min-w-0">
+                                              <div className="font-bold text-slate-100 truncate max-w-[190px]" title={student.full_name}>
+                                                {student.full_name}
                                               </div>
-                                              <div className="text-[11px] text-slate-400 font-mono truncate max-w-xs mt-0.5">
+                                              <div className="text-[11px] text-slate-400 font-mono truncate max-w-[190px] mt-0.5" title={student.email}>
                                                 {student.email}
                                               </div>
                                             </td>
 
                                             {/* Class & Batch */}
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
-                                              <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-900 border border-slate-800 text-slate-200">
+                                            <td className="py-3 px-2.5 whitespace-nowrap">
+                                              <span className="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-900 border border-slate-800 text-slate-200">
                                                 {student.class_cohort}
                                               </span>
-                                              <span className="text-[10px] text-slate-500 font-mono block mt-1">
-                                                Batch: {student.batch_name || 'General'}
+                                              <span className="text-[10px] text-slate-500 font-mono block mt-0.5">
+                                                {student.batch_name || 'General'}
                                               </span>
                                             </td>
 
                                             {/* Target Exam */}
-                                            <td className="py-3.5 px-4 whitespace-nowrap">
-                                              <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                                            <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                                              <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
                                                 student.target_exam === 'JEE'
                                                   ? 'bg-sky-950/50 border-sky-600/40 text-sky-300'
                                                   : student.target_exam === 'NEET'
@@ -2173,36 +2173,36 @@ export default function AdminPortal() {
                                             </td>
 
                                             {/* Tests Taken */}
-                                            <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                                              <span className="inline-flex items-center justify-center min-w-8 px-2 py-1 rounded-full text-xs font-bold font-mono bg-slate-900 border border-slate-800 text-slate-200">
+                                            <td className="py-3 px-2.5 text-center whitespace-nowrap">
+                                              <span className="inline-flex items-center justify-center min-w-7 px-1.5 py-0.5 rounded-full text-[11px] font-bold font-mono bg-slate-900 border border-slate-800 text-slate-200">
                                                 {student.tests_taken || 0}
                                               </span>
                                             </td>
 
                                             {/* Contact */}
-                                            <td className="py-3.5 px-4 text-slate-400 font-mono text-[11px] whitespace-nowrap">
+                                            <td className="py-3 px-2.5 text-slate-400 font-mono text-[11px] whitespace-nowrap">
                                               {student.phone_number || '—'}
                                             </td>
 
                                             {/* Actions */}
-                                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                                              <div className="inline-flex items-center gap-1.5">
+                                            <td className="py-3 px-2.5 text-right whitespace-nowrap">
+                                              <div className="inline-flex items-center gap-1">
                                                 <button
                                                   type="button"
                                                   onClick={() => handleOpenResetPassword(student)}
-                                                  className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1"
+                                                  className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1"
                                                   title="Reset password for this student"
                                                 >
-                                                  <span className="material-symbols-outlined text-sm">vpn_key</span>
-                                                  <span>Reset Password</span>
+                                                  <span className="material-symbols-outlined text-[13px]">vpn_key</span>
+                                                  <span>Reset</span>
                                                 </button>
                                                 <button
                                                   type="button"
                                                   onClick={() => handleDeleteStudent(student)}
-                                                  className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer border-none bg-transparent"
+                                                  className="p-1 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer border-none bg-transparent"
                                                   title="Delete student profile"
                                                 >
-                                                  <span className="material-symbols-outlined text-base">delete</span>
+                                                  <span className="material-symbols-outlined text-[16px]">delete</span>
                                                 </button>
                                               </div>
                                             </td>
