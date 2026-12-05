@@ -7,30 +7,35 @@ if (!supabaseUrl || !supabaseAnonKey) {
   console.error("Supabase environment variables are missing! Check your .env file.");
 }
 
-// Helper to safely get sessionStorage, falling back to a mock in-memory storage if blocked
-const getSafeSessionStorage = () => {
+// Helper to safely get localStorage (persists across idle/sleeping tabs), falling back to sessionStorage or memory
+const getSafeStorage = () => {
   try {
-    const storage = window.sessionStorage;
+    const storage = window.localStorage;
     storage.setItem('__test__', '1');
     storage.removeItem('__test__');
     return storage;
   } catch (e) {
-    console.warn("sessionStorage is blocked or unavailable in this environment. Falling back to in-memory storage.");
-    const store = {};
-    return {
-      getItem: (key) => store[key] || null,
-      setItem: (key, val) => { store[key] = String(val); },
-      removeItem: (key) => { delete store[key]; },
-      clear: () => { for (const k in store) delete store[k]; }
-    };
+    try {
+      const s = window.sessionStorage;
+      s.setItem('__test__', '1');
+      s.removeItem('__test__');
+      return s;
+    } catch {
+      console.warn("Storage is blocked or unavailable in this environment. Falling back to in-memory storage.");
+      const store = {};
+      return {
+        getItem: (key) => store[key] || null,
+        setItem: (key, val) => { store[key] = String(val); },
+        removeItem: (key) => { delete store[key]; },
+        clear: () => { for (const k in store) delete store[k]; }
+      };
+    }
   }
 };
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    // sessionStorage keeps you logged in during a refresh/tab staying open
-    // but automatically logs you out when the tab/window is closed.
-    storage: getSafeSessionStorage(),
+    storage: getSafeStorage(),
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: true

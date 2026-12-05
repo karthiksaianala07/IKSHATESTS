@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { supabase } from '../config/supabase';
 import { API_URL } from '../config/api';
@@ -46,6 +46,7 @@ export function AuthProvider({ children }) {
 
   const [user, setUser] = useState(getInitialUser());
   const [loading, setLoading] = useState(!getInitialUser()); // Only "load" if we have no cached state
+  const manualLogoutRef = useRef(false);
 
   useEffect(() => {
     // Fail-safe timer to guarantee loading is never indefinitely stuck
@@ -92,9 +93,10 @@ export function AuthProvider({ children }) {
         }
 
         if (session) {
+          manualLogoutRef.current = false;
           await fetchProfile(session.user);
-        } else if (event === 'SIGNED_OUT') {
-          // Only wipe user when an explicit SIGNED_OUT event is emitted
+        } else if (event === 'SIGNED_OUT' && manualLogoutRef.current) {
+          // Only wipe user when the user explicitly signed out (never kick idle users on transient token hiccups)
           setUser(null);
           safeSessionStorage.removeItem('ikshatests_user');
           try { localStorage.removeItem('ikshatests_user'); } catch {}
@@ -106,8 +108,39 @@ export function AuthProvider({ children }) {
       }
     });
 
+    // 3. Proactive session keep-alive & wake-up refresh (prevents idle/background tab auto-logout)
+    const keepSessionAlive = async () => {
+      if (manualLogoutRef.current) return;
+      try {
+        supabase.auth.startAutoRefresh?.();
+        const { data } = await supabase.auth.getSession();
+        if (data?.session) {
+          const expiresAt = (data.session.expires_at || 0) * 1000;
+          // Refresh proactively if within 15 minutes of expiry or already expired
+          if (!expiresAt || expiresAt - Date.now() < 15 * 60 * 1000) {
+            await supabase.auth.refreshSession();
+          }
+        }
+      } catch (e) {
+        // Ignore transient network errors while offline/waking
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible' || document.hasFocus?.()) {
+        keepSessionAlive();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    const keepAliveTimer = setInterval(keepSessionAlive, 10 * 60 * 1000);
+
     return () => {
       clearTimeout(safetyTimer);
+      clearInterval(keepAliveTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
       subscription.unsubscribe();
     };
   }, []);
@@ -195,6 +228,7 @@ export function AuthProvider({ children }) {
   };
 
   const login = async (identifier, password) => {
+    manualLogoutRef.current = false;
     if (!identifier || !password) {
       return { success: false, error: 'Please enter both User ID / Email and password.' };
     }
@@ -287,6 +321,7 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    manualLogoutRef.current = true;
     // Optimistically clear local React auth state & sessionStorage/localStorage first 
     // to prevent network/CORS sign-out latency from blocking the UI.
     setUser(null);
