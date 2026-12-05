@@ -133,6 +133,19 @@ export default function AdminPortal() {
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [resetSuccessMessage, setResetSuccessMessage] = useState('');
 
+  // Edit Student Profile Modal state
+  const [editingStudentModal, setEditingStudentModal] = useState(null);
+  const [editStudentForm, setEditStudentForm] = useState({
+    fullName: '',
+    userId: '',
+    email: '',
+    classCohort: 'Class 11',
+    targetExam: 'JEE',
+    phoneNumber: '',
+    batchName: 'General'
+  });
+  const [isUpdatingStudent, setIsUpdatingStudent] = useState(false);
+
   // Manual Question state
   const textRef = useRef(null);
   const subTextRef = useRef(null);
@@ -506,6 +519,43 @@ export default function AdminPortal() {
       alert('Enrollment Error: ' + errMsg);
     } finally {
       setIsEnrollingStudent(false);
+    }
+  };
+
+  const handleOpenEditStudent = (student) => {
+    setEditingStudentModal(student);
+    setEditStudentForm({
+      fullName: student.full_name || '',
+      userId: student.user_id || '',
+      email: student.email || '',
+      classCohort: student.class_cohort || 'Class 11',
+      targetExam: student.target_exam || 'JEE',
+      phoneNumber: student.phone_number || '',
+      batchName: student.batch_name || 'General'
+    });
+  };
+
+  const handleUpdateStudentSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingStudentModal) return;
+    if (!editStudentForm.fullName?.trim() || !editStudentForm.userId?.trim()) {
+      alert('Student Full Name and User ID are required.');
+      return;
+    }
+
+    setIsUpdatingStudent(true);
+    try {
+      const studentId = editingStudentModal.id || editingStudentModal.user_id;
+      const res = await axios.put(`${API_URL}/api/admin/students/${studentId}`, editStudentForm);
+      if (res.data?.success) {
+        setEditingStudentModal(null);
+        fetchStudents();
+      }
+    } catch (err) {
+      const errMsg = err.response?.data?.error || err.message || 'Failed to update student profile';
+      alert('Update Error: ' + errMsg);
+    } finally {
+      setIsUpdatingStudent(false);
     }
   };
 
@@ -2189,6 +2239,14 @@ export default function AdminPortal() {
                                               <div className="inline-flex items-center gap-1">
                                                 <button
                                                   type="button"
+                                                  onClick={() => handleOpenEditStudent(student)}
+                                                  className="p-1 rounded-lg text-cyan-400 hover:text-cyan-300 hover:bg-cyan-500/15 transition-colors cursor-pointer border border-cyan-500/25 bg-cyan-500/10"
+                                                  title="Edit student profile"
+                                                >
+                                                  <span className="material-symbols-outlined text-[15px]">edit</span>
+                                                </button>
+                                                <button
+                                                  type="button"
                                                   onClick={() => handleOpenResetPassword(student)}
                                                   className="px-2 py-1 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[11px] font-bold transition-all cursor-pointer inline-flex items-center gap-1"
                                                   title="Reset password for this student"
@@ -3137,6 +3195,155 @@ export default function AdminPortal() {
                     <>
                       <span className="material-symbols-outlined text-sm">lock_reset</span>
                       <span>Update Password</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Edit Student Profile Modal ── */}
+      {editingStudentModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0b0f19] border border-slate-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-900 flex justify-between items-center">
+              <div className="flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-cyan-400 text-2xl">edit_square</span>
+                <h3 className="font-headline font-bold text-lg text-slate-100">Edit Student Profile</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingStudentModal(null)}
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-900 border-none bg-transparent cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateStudentSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Student Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editStudentForm.fullName}
+                    onChange={(e) => setEditStudentForm({ ...editStudentForm, fullName: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    User ID / Roll No *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editStudentForm.userId}
+                    onChange={(e) => setEditStudentForm({ ...editStudentForm, userId: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-mono font-bold focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                  Student / Parent Email
+                </label>
+                <input
+                  type="email"
+                  value={editStudentForm.email}
+                  onChange={(e) => setEditStudentForm({ ...editStudentForm, email: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-[#1282a2]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Class Cohort
+                  </label>
+                  <select
+                    value={editStudentForm.classCohort}
+                    onChange={(e) => setEditStudentForm({ ...editStudentForm, classCohort: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-bold focus:outline-none focus:border-[#1282a2]"
+                  >
+                    <option value="Class 11">Class 11</option>
+                    <option value="Class 12">Class 12</option>
+                    <option value="Repeater">Repeater / Dropper</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Target Exam
+                  </label>
+                  <select
+                    value={editStudentForm.targetExam}
+                    onChange={(e) => setEditStudentForm({ ...editStudentForm, targetExam: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-bold focus:outline-none focus:border-[#1282a2]"
+                  >
+                    <option value="JEE">JEE (Main + Adv)</option>
+                    <option value="NEET">NEET (UG)</option>
+                    <option value="BOTH">JEE & NEET</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Phone (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. +91 9876543210"
+                    value={editStudentForm.phoneNumber}
+                    onChange={(e) => setEditStudentForm({ ...editStudentForm, phoneNumber: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Batch Code
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Batch-A"
+                    value={editStudentForm.batchName}
+                    onChange={(e) => setEditStudentForm({ ...editStudentForm, batchName: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-900 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEditingStudentModal(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 text-xs font-bold uppercase tracking-wider cursor-pointer bg-transparent"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isUpdatingStudent}
+                  className="px-5 py-2.5 rounded-xl bg-[#1282a2] hover:bg-[#159cc2] text-white text-xs font-bold uppercase tracking-wider cursor-pointer border-none shadow-[0_0_20px_rgba(18,130,162,0.4)] flex items-center gap-2"
+                >
+                  {isUpdatingStudent ? (
+                    <>
+                      <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-sm">save</span>
+                      <span>Save Changes</span>
                     </>
                   )}
                 </button>

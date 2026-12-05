@@ -1258,6 +1258,107 @@ app.post('/api/admin/students/:id/reset-password', async (req, res) => {
   }
 });
 
+// Admin updates an existing student profile
+app.put('/api/admin/students/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { fullName, userId, email, classCohort, targetExam, phoneNumber, batchName } = req.body || {};
+
+    if (!fullName || !userId) {
+      return res.status(400).json({ error: 'Student Full Name and User ID are required.' });
+    }
+
+    const cleanFullName = fullName.trim();
+    const cleanUserId = userId.trim();
+    const cleanClass = classCohort || 'Class 12';
+    const cleanExam = targetExam || 'JEE';
+    const cleanPhone = phoneNumber ? phoneNumber.trim() : null;
+    const cleanBatch = batchName ? batchName.trim() : 'General';
+    const cleanEmail = email && email.trim()
+      ? email.trim().toLowerCase()
+      : `${cleanUserId.toLowerCase().replace(/[^a-z0-9]/g, '')}@ikshatests.com`;
+
+    let targetAuthId = null;
+    const isUuid = id && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+    if (isUuid) {
+      targetAuthId = id;
+    } else {
+      const { data: profile } = await supabaseAdmin
+        .from('profiles')
+        .select('id')
+        .or(`id.eq.${id},user_id.ilike.${id},email.ilike.${id}`)
+        .maybeSingle();
+      if (profile && profile.id) targetAuthId = profile.id;
+    }
+
+    if (!targetAuthId) {
+      return res.status(404).json({ error: `Could not locate student account "${id}".` });
+    }
+
+    // Ensure new user_id or email does not conflict with a DIFFERENT student
+    const { data: conflict } = await supabaseAdmin
+      .from('profiles')
+      .select('id, user_id, email')
+      .neq('id', targetAuthId)
+      .or(`user_id.ilike.${cleanUserId},email.eq.${cleanEmail}`)
+      .maybeSingle();
+
+    if (conflict) {
+      return res.status(409).json({ error: `User ID "${cleanUserId}" or Email "${cleanEmail}" is already assigned to another student.` });
+    }
+
+    // Update Supabase Auth metadata + email
+    const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(targetAuthId, {
+      email: cleanEmail,
+      user_metadata: {
+        full_name: cleanFullName,
+        user_id: cleanUserId,
+        class_cohort: cleanClass,
+        target_exam: cleanExam
+      }
+    });
+    if (authErr) {
+      console.warn('[UPDATE_STUDENT_AUTH_WARN]', authErr.message);
+    }
+
+    // Update public.profiles
+    const updatePayload = {
+      user_id: cleanUserId,
+      roll_number: cleanUserId,
+      email: cleanEmail,
+      full_name: cleanFullName,
+      class_cohort: cleanClass,
+      target_exam: cleanExam,
+      phone_number: cleanPhone,
+      batch_name: cleanBatch
+    };
+
+    const { data: updated, error: pErr } = await supabaseAdmin
+      .from('profiles')
+      .update(updatePayload)
+      .eq('id', targetAuthId)
+      .select()
+      .single();
+
+    if (pErr) {
+      throw pErr;
+    }
+
+    res.json({
+      success: true,
+      message: 'Student profile updated successfully.',
+      student: {
+        id: targetAuthId,
+        ...updatePayload,
+        ...(updated || {})
+      }
+    });
+  } catch (err) {
+    console.error('[UPDATE_STUDENT_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to update student profile.' });
+  }
+});
+
 // Admin deletes a student account
 app.delete('/api/admin/students/:id', async (req, res) => {
   try {
