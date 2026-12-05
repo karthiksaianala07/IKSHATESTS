@@ -1991,6 +1991,123 @@ async function ensureQuestionBucket() {
   }
 }
 
+// 7.7b On-demand AI classification of Chapter, Subtopic & Level for a single question
+app.post('/api/admin/classify-question', async (req, res) => {
+  try {
+    const {
+      subject = 'Physics',
+      examPattern = 'JEE Main',
+      questionPattern = 'MCQ',
+      text = '',
+      subText = '',
+      options = [],
+      imageUrl = '',
+      allowedChapters = [],
+      allowedSubtopicsMap = {}
+    } = req.body || {};
+
+    if (!ai) {
+      return res.status(503).json({ error: 'Gemini API key is not configured on the server.' });
+    }
+    if (!text?.trim() && !imageUrl) {
+      return res.status(400).json({ error: 'Question text or image is required for AI classification.' });
+    }
+
+    const optText = Array.isArray(options)
+      ? options.map((o, i) => `(${String.fromCharCode(65 + i)}) ${typeof o === 'string' ? o : o?.text || ''}`).join('\n')
+      : '';
+
+    const chaptersListStr = Array.isArray(allowedChapters) && allowedChapters.length > 0
+      ? allowedChapters.map(c => `- ${c}: [${(allowedSubtopicsMap[c] || []).join(' | ')}]`).join('\n')
+      : 'Use standard NCERT Class 11/12 chapters and subtopics.';
+
+    const prompt = `
+You are an expert Indian JEE/NEET academic classifier.
+Given a ${subject} question (${examPattern}, ${questionPattern}):
+1. Select the single best matching "chapter" strictly from the allowed list below.
+2. Select the single best matching "subtopic" strictly from that chapter's subtopics list (or "" if none fits).
+3. Determine the difficulty "level" ("Easy", "Medium", or "Hard") calibrated for ${examPattern}.
+
+Allowed Chapters and their Subtopics for ${subject}:
+${chaptersListStr}
+
+Question Text:
+${text}
+${subText ? `\nSub-text / Context:\n${subText}` : ''}
+${optText ? `\nOptions:\n${optText}` : ''}
+
+Return ONLY valid JSON:
+{
+  "chapter": "<exact chapter from allowed list>",
+  "subtopic": "<exact subtopic from that chapter's list or empty string>",
+  "level": "Easy" | "Medium" | "Hard"
+}
+`;
+
+    const contents = [];
+    if (imageUrl && /^https?:\/\//i.test(imageUrl)) {
+      try {
+        const imgResp = await fetch(imageUrl);
+        if (imgResp.ok) {
+          const buf = Buffer.from(await imgResp.arrayBuffer());
+          const mimeType = imgResp.headers.get('content-type') || 'image/png';
+          contents.push({ inlineData: { data: buf.toString('base64'), mimeType } });
+        }
+      } catch (imgErr) {
+        console.warn('[CLASSIFY_Q_IMG_WARN]', imgErr.message);
+      }
+    }
+    contents.push(prompt);
+
+    const modelsToTry = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+    let parsed = null;
+
+    for (const modelName of modelsToTry) {
+      try {
+        const aiRes = await ai.models.generateContent({
+          model: modelName,
+          contents,
+          config: { responseMimeType: 'application/json' }
+        });
+        if (aiRes?.text) {
+          const cleanJson = aiRes.text.replace(/```json|```/gi, '').trim();
+          parsed = JSON.parse(cleanJson);
+          break;
+        }
+      } catch (err) {
+        console.warn(`[CLASSIFY_Q] Model ${modelName} failed:`, err.message);
+      }
+    }
+
+    if (!parsed) {
+      return res.status(502).json({ error: 'AI classification failed across available models.' });
+    }
+
+    // Validate against allowed lists
+    let chapter = parsed.chapter || '';
+    if (Array.isArray(allowedChapters) && allowedChapters.length > 0 && !allowedChapters.includes(chapter)) {
+      const match = allowedChapters.find(c => c.toLowerCase() === chapter.toLowerCase()) ||
+        allowedChapters.find(c => c.toLowerCase().includes(chapter.toLowerCase()));
+      chapter = match || allowedChapters[0];
+    }
+
+    const allowedSubs = allowedSubtopicsMap[chapter] || [];
+    let subtopic = parsed.subtopic || '';
+    if (allowedSubs.length > 0 && subtopic && !allowedSubs.includes(subtopic)) {
+      const subMatch = allowedSubs.find(s => s.toLowerCase() === subtopic.toLowerCase()) ||
+        allowedSubs.find(s => s.toLowerCase().includes(subtopic.toLowerCase()));
+      subtopic = subMatch || allowedSubs[0] || '';
+    }
+
+    const level = ['Easy', 'Medium', 'Hard'].includes(parsed.level) ? parsed.level : 'Medium';
+
+    res.json({ success: true, chapter, subtopic, level, source: 'ai' });
+  } catch (err) {
+    console.error('[CLASSIFY_Q_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to classify question.' });
+  }
+});
+
 // 7.7 Extract questions from PDF Images (Admin only)
 app.post('/api/admin/extract-pdf', async (req, res) => {
   try {

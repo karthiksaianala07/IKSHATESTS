@@ -7,10 +7,11 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.mjs?url';
 import LatexRenderer from '../components/LatexRenderView';
 import { supabase } from '../config/supabase';
-import { NCERT_CHAPTERS, getSubtopics } from '../config/ncertChapters';
+import { NCERT_CHAPTERS, NCERT_SUBTOPICS, getSubtopics } from '../config/ncertChapters';
 import SmartMathInput from '../components/MathTextEditor';
 import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
+import { classifyQuestionLocally } from '../utils/questionClassifier';
 import ImageUploadDropZone from '../components/ImageUploadDropZone';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
@@ -65,6 +66,122 @@ export default function AddTestPage() {
     sub_text: '',
     explanation: ''
   });
+
+  // Auto-Classification state (Layer 1 client-side primary = 0 tokens; Layer 2 Gemini AI = on-demand only)
+  const [autoClassifyEnabled, setAutoClassifyEnabled] = useState(true);
+  const [classifySource, setClassifySource] = useState(null); // 'local' | 'ai' | null
+  const [isAiClassifying, setIsAiClassifying] = useState(false);
+  const [manualOverrides, setManualOverrides] = useState({ chapter: false, subtopic: false, level: false });
+
+  // Layer 1: Automatic instant client-side classification on question text/subject/exam_pattern change
+  useEffect(() => {
+    if (!autoClassifyEnabled) return;
+    const rawText = `${manualQuestion.text || ''} ${manualQuestion.sub_text || ''}`.trim();
+    if (rawText.length < 12) return;
+
+    const timer = setTimeout(() => {
+      const result = classifyQuestionLocally({
+        subject: manualQuestion.subject,
+        examPattern: manualQuestion.exam_pattern || 'JEE Main',
+        questionPattern: manualQuestion.question_pattern || manualQuestion.type || 'MCQ',
+        text: manualQuestion.text,
+        subText: manualQuestion.sub_text,
+        options: manualQuestion.options
+      });
+
+      setManualQuestion(prev => {
+        const nextChapter = manualOverrides.chapter ? prev.chapter : (result.chapter || prev.chapter);
+        const validSubs = getSubtopics(prev.subject, nextChapter);
+        let nextSubtopic = prev.subtopic;
+        if (!manualOverrides.subtopic) {
+          if (manualOverrides.chapter) {
+            nextSubtopic = validSubs.includes(prev.subtopic) ? prev.subtopic : (validSubs[0] || '');
+          } else {
+            nextSubtopic = result.subtopic || '';
+          }
+        }
+        const nextLevel = manualOverrides.level ? prev.level : (result.level || prev.level);
+
+        return {
+          ...prev,
+          chapter: nextChapter,
+          subtopic: nextSubtopic,
+          level: nextLevel
+        };
+      });
+      setClassifySource('local');
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [
+    autoClassifyEnabled,
+    manualQuestion.text,
+    manualQuestion.sub_text,
+    manualQuestion.subject,
+    manualQuestion.exam_pattern,
+    manualQuestion.question_pattern,
+    manualQuestion.options,
+    manualOverrides.chapter,
+    manualOverrides.subtopic,
+    manualOverrides.level
+  ]);
+
+  const handleForceLocalClassify = () => {
+    const result = classifyQuestionLocally({
+      subject: manualQuestion.subject,
+      examPattern: manualQuestion.exam_pattern || 'JEE Main',
+      questionPattern: manualQuestion.question_pattern || manualQuestion.type || 'MCQ',
+      text: manualQuestion.text,
+      subText: manualQuestion.sub_text,
+      options: manualQuestion.options
+    });
+    setManualOverrides({ chapter: false, subtopic: false, level: false });
+    setManualQuestion(prev => ({
+      ...prev,
+      chapter: result.chapter || prev.chapter,
+      subtopic: result.subtopic || '',
+      level: result.level || prev.level
+    }));
+    setClassifySource('local');
+  };
+
+  const handleAiClassify = async () => {
+    if (!manualQuestion.text?.trim() && !manualQuestion.image_url) {
+      alert('Please enter question text or attach a question image first.');
+      return;
+    }
+    setIsAiClassifying(true);
+    try {
+      const allowedChapters = NCERT_CHAPTERS[manualQuestion.subject] || [];
+      const allowedSubtopicsMap = NCERT_SUBTOPICS[manualQuestion.subject] || {};
+      const res = await axios.post(`${API_URL}/api/admin/classify-question`, {
+        subject: manualQuestion.subject,
+        examPattern: manualQuestion.exam_pattern || 'JEE Main',
+        questionPattern: manualQuestion.question_pattern || manualQuestion.type || 'MCQ',
+        text: manualQuestion.text,
+        subText: manualQuestion.sub_text,
+        options: manualQuestion.options,
+        imageUrl: manualQuestion.image_url,
+        allowedChapters,
+        allowedSubtopicsMap
+      });
+      if (res.data?.success) {
+        setManualOverrides({ chapter: false, subtopic: false, level: false });
+        setManualQuestion(prev => ({
+          ...prev,
+          chapter: res.data.chapter || prev.chapter,
+          subtopic: res.data.subtopic ?? prev.subtopic,
+          level: res.data.level || prev.level
+        }));
+        setClassifySource('ai');
+      }
+    } catch (err) {
+      console.warn('[AI_CLASSIFY_WARN]', err.message);
+      handleForceLocalClassify();
+    } finally {
+      setIsAiClassifying(false);
+    }
+  };
   const [manualUploading, setManualUploading] = useState(false);
   const [manualOptUploading, setManualOptUploading] = useState(null);
 
@@ -571,6 +688,8 @@ export default function AddTestPage() {
       sub_text: '',
       explanation: ''
     });
+    setManualOverrides({ chapter: false, subtopic: false, level: false });
+    setClassifySource(null);
   };
 
   const handleSubmit = async (e, forceStatus = null) => {
@@ -1165,10 +1284,51 @@ export default function AddTestPage() {
             {sourceMode === 'manual' && (
               <div className="space-y-6 animate-in fade-in duration-300">
                 <div className="bg-[#001f54]/30 p-6 rounded-xl border border-[#034078]/40 space-y-4 shadow-sm">
-                  <h3 className="text-md font-bold text-white flex items-center gap-2">
-                    <span className="material-symbols-outlined text-[#1282a2]">edit_square</span>
-                    Define Question
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-md font-bold text-white flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[#1282a2]">edit_square</span>
+                      Define Question
+                    </h3>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setAutoClassifyEnabled(prev => !prev)}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                          autoClassifyEnabled
+                            ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
+                            : 'bg-slate-900 border-slate-700 text-slate-400'
+                        }`}
+                        title="Automatically detect Chapter, Sub-topic & Level locally as you type (0 AI tokens)"
+                      >
+                        <span className="material-symbols-outlined text-sm">bolt</span>
+                        <span>Auto-Detect: {autoClassifyEnabled ? 'ON' : 'OFF'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleForceLocalClassify}
+                        className="px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-[#001f54] hover:bg-[#034078] text-cyan-200 border border-[#1282a2]/50 cursor-pointer inline-flex items-center gap-1"
+                        title="Re-run instant local syllabus detection (0 AI tokens)"
+                      >
+                        <span className="material-symbols-outlined text-sm">refresh</span>
+                        <span>Re-Detect</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleAiClassify}
+                        disabled={isAiClassifying}
+                        className="px-3 py-1.5 rounded-lg text-[11px] font-mono font-bold bg-[#1282a2]/20 hover:bg-[#1282a2]/35 text-cyan-300 border border-[#1282a2]/60 cursor-pointer inline-flex items-center gap-1 disabled:opacity-50"
+                        title="On-demand Gemini AI verification (useful for image-only or tricky questions)"
+                      >
+                        <span className={`material-symbols-outlined text-sm ${isAiClassifying ? 'animate-spin' : ''}`}>
+                          {isAiClassifying ? 'progress_activity' : 'auto_awesome'}
+                        </span>
+                        <span>{isAiClassifying ? 'Analyzing...' : 'AI Detect'}</span>
+                      </button>
+                    </div>
+                  </div>
                   
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
                     <div className="space-y-1">
@@ -1179,6 +1339,7 @@ export default function AddTestPage() {
                         onChange={e => {
                           const sub = e.target.value;
                           const defChapter = NCERT_CHAPTERS[sub] ? NCERT_CHAPTERS[sub][0] : '';
+                          setManualOverrides({ chapter: false, subtopic: false, level: false });
                           setManualQuestion({
                             ...manualQuestion,
                             subject: sub,
@@ -1194,11 +1355,21 @@ export default function AddTestPage() {
                       </select>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Chapter</label>
+                      <div className="flex items-center justify-between gap-1">
+                        <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Chapter</label>
+                        {classifySource && !manualOverrides.chapter && (
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-700/40 text-cyan-300 text-[9px] font-mono uppercase">
+                            {classifySource === 'ai' ? 'AI' : 'Auto'}
+                          </span>
+                        )}
+                      </div>
                       <select 
                         className="w-full p-2.5 rounded-lg border border-[#034078]/60 bg-[#001f54] text-white text-sm font-bold focus:border-[#1282a2] focus:outline-none cursor-pointer truncate"
                         value={manualQuestion.chapter}
-                        onChange={e => setManualQuestion({...manualQuestion, chapter: e.target.value, subtopic: ''})}
+                        onChange={e => {
+                          setManualOverrides(prev => ({ ...prev, chapter: true, subtopic: false }));
+                          setManualQuestion({...manualQuestion, chapter: e.target.value, subtopic: ''});
+                        }}
                       >
                         {(NCERT_CHAPTERS[manualQuestion.subject] || []).map(ch => (
                           <option key={ch} value={ch}>{ch}</option>
@@ -1206,11 +1377,21 @@ export default function AddTestPage() {
                       </select>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Sub-topic</label>
+                      <div className="flex items-center justify-between gap-1">
+                        <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Sub-topic</label>
+                        {classifySource && !manualOverrides.subtopic && (
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-700/40 text-cyan-300 text-[9px] font-mono uppercase">
+                            {classifySource === 'ai' ? 'AI' : 'Auto'}
+                          </span>
+                        )}
+                      </div>
                       <select 
                         className="w-full p-2.5 rounded-lg border border-[#034078]/60 bg-[#001f54] text-white text-sm font-bold focus:border-[#1282a2] focus:outline-none cursor-pointer truncate"
                         value={manualQuestion.subtopic || ''}
-                        onChange={e => setManualQuestion({...manualQuestion, subtopic: e.target.value})}
+                        onChange={e => {
+                          setManualOverrides(prev => ({ ...prev, subtopic: true }));
+                          setManualQuestion({...manualQuestion, subtopic: e.target.value});
+                        }}
                       >
                         <option value="">General / Comprehensive</option>
                         {getSubtopics(manualQuestion.subject, manualQuestion.chapter).map(st => (
@@ -1219,11 +1400,21 @@ export default function AddTestPage() {
                       </select>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Level</label>
+                      <div className="flex items-center justify-between gap-1">
+                        <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Level</label>
+                        {classifySource && !manualOverrides.level && (
+                          <span className="px-1.5 py-0.5 rounded bg-cyan-950/70 border border-cyan-700/40 text-cyan-300 text-[9px] font-mono uppercase">
+                            {classifySource === 'ai' ? 'AI' : 'Auto'}
+                          </span>
+                        )}
+                      </div>
                       <select 
                         className="w-full p-2.5 rounded-lg border border-[#034078]/60 bg-[#001f54] text-white text-sm font-bold focus:border-[#1282a2] focus:outline-none cursor-pointer"
                         value={manualQuestion.level || 'Medium'}
-                        onChange={e => setManualQuestion({...manualQuestion, level: e.target.value})}
+                        onChange={e => {
+                          setManualOverrides(prev => ({ ...prev, level: true }));
+                          setManualQuestion({...manualQuestion, level: e.target.value});
+                        }}
                       >
                         <option value="Easy">Easy</option>
                         <option value="Medium">Medium</option>
