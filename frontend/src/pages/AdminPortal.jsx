@@ -99,6 +99,7 @@ export default function AdminPortal() {
   const [loadingSeries, setLoadingSeries] = useState(false);
   const [selectedSeries, setSelectedSeries] = useState(null);
   const [openTestActionMenuId, setOpenTestActionMenuId] = useState(null);
+  const [openTestActionMenuDir, setOpenTestActionMenuDir] = useState('down');
 
   useEffect(() => {
     if (!openTestActionMenuId) return;
@@ -1660,7 +1661,7 @@ export default function AdminPortal() {
                       </div>
 
                       {/* Tests List */}
-                      <div className="bg-[#060913]/60 border border-slate-900/60 rounded-2xl overflow-hidden shadow-xl">
+                      <div className="bg-[#060913]/60 border border-slate-900/60 rounded-2xl overflow-visible shadow-xl">
                         <div className="p-6 space-y-4">
                           {loadingAdminTests ? (
                             <div className="flex flex-col items-center justify-center py-12 text-slate-500 gap-3">
@@ -1800,6 +1801,9 @@ export default function AdminPortal() {
                                           type="button"
                                           onClick={(e) => {
                                             e.stopPropagation();
+                                            const rect = e.currentTarget.getBoundingClientRect();
+                                            const spaceBelow = window.innerHeight - rect.bottom;
+                                            setOpenTestActionMenuDir(spaceBelow < 260 ? 'up' : 'down');
                                             setOpenTestActionMenuId((prev) => (prev === test.id ? null : test.id));
                                           }}
                                           className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-sm active:scale-95 ${
@@ -1823,7 +1827,9 @@ export default function AdminPortal() {
                                         {openTestActionMenuId === test.id && (
                                           <div
                                             role="menu"
-                                            className="absolute right-0 mt-2 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700/80 shadow-2xl shadow-black/60 py-1.5 z-50"
+                                            className={`absolute right-0 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700/80 shadow-2xl shadow-black/60 py-1.5 z-50 ${
+                                              openTestActionMenuDir === 'up' ? 'bottom-full mb-2' : 'top-full mt-2'
+                                            }`}
                                           >
                                             {isDraft ? (
                                               <>
