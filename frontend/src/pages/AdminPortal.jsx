@@ -53,7 +53,23 @@ const DEFAULT_SERIES = [
 export default function AdminPortal() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+
+  // Superadmin & Database Administrator privilege check
+  const canManageAdmins = Boolean(
+    user?.is_super_admin ||
+    user?.user_id?.toUpperCase() === 'DBA' ||
+    user?.user_id?.toUpperCase() === 'DBA2' ||
+    ['karthiksaianala@gmail.com', 'ikshatests@zohomail.in'].includes(user?.email?.toLowerCase()) ||
+    user?.permissions?.manage_admins === true
+  );
+
+  // Granular permission helper (Superadmin / DBA bypass all restrictions)
+  const hasPerm = (permKey) => {
+    if (canManageAdmins) return true;
+    if (!user?.permissions) return true; // Legacy fallback if no permissions object assigned
+    return Boolean(user.permissions[permKey]);
+  };
 
   // Route state
   const isAddTestView = location.pathname === '/admin/add-test';
@@ -132,6 +148,34 @@ export default function AdminPortal() {
   const [newPasswordVal, setNewPasswordVal] = useState('');
   const [isResettingPassword, setIsResettingPassword] = useState(false);
   const [resetSuccessMessage, setResetSuccessMessage] = useState('');
+
+  // Admin Staff & Access Control state
+  const [adminStaff, setAdminStaff] = useState([]);
+  const [loadingAdminStaff, setLoadingAdminStaff] = useState(false);
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [editingAdminTarget, setEditingAdminTarget] = useState(null);
+  const [isSavingAdmin, setIsSavingAdmin] = useState(false);
+  const [createdAdminSlip, setCreatedAdminSlip] = useState(null);
+  const [adminResetPwModal, setAdminResetPwModal] = useState(null);
+  const [adminNewPwVal, setAdminNewPwVal] = useState('');
+  const [adminResetPwMsg, setAdminResetPwMsg] = useState('');
+  const [adminForm, setAdminForm] = useState({
+    fullName: '',
+    userId: '',
+    email: '',
+    password: '',
+    designation: 'Administrator / Faculty',
+    department: 'Academics',
+    phoneNumber: '',
+    permissions: {
+      manage_exams: true,
+      manage_questions: true,
+      view_analytics: true,
+      manage_students: false,
+      manage_settings: false,
+      manage_admins: false
+    }
+  });
 
   // Edit Student Profile Modal state
   const [editingStudentModal, setEditingStudentModal] = useState(null);
@@ -228,6 +272,7 @@ export default function AdminPortal() {
     fetchQuestions();
     fetchViolations();
     fetchStudents();
+    fetchAdminStaff();
 
     if (activeTab === 'dashboard') {
       const interval = setInterval(fetchViolations, 8000);
@@ -522,6 +567,154 @@ export default function AdminPortal() {
     }
   };
 
+  const getAdminAuthHeaders = () => ({
+    'x-admin-id': user?.id || '',
+    'x-admin-userid': user?.user_id || '',
+    'x-admin-email': user?.email || ''
+  });
+
+  const fetchAdminStaff = async () => {
+    setLoadingAdminStaff(true);
+    try {
+      const res = await axios.get(`${API_URL}/api/admin/staff`);
+      if (res.data?.success && Array.isArray(res.data.staff)) {
+        setAdminStaff(res.data.staff);
+      }
+    } catch (err) {
+      console.error('Fetch admin staff error:', err);
+    } finally {
+      setLoadingAdminStaff(false);
+    }
+  };
+
+  const handleOpenCreateAdmin = () => {
+    setEditingAdminTarget(null);
+    setAdminForm({
+      fullName: '',
+      userId: '',
+      email: '',
+      password: generateRandomPassword(),
+      designation: 'Administrator / Faculty',
+      department: 'Academics',
+      phoneNumber: '',
+      permissions: {
+        manage_exams: true,
+        manage_questions: true,
+        view_analytics: true,
+        manage_students: false,
+        manage_settings: false,
+        manage_admins: false
+      }
+    });
+    setShowAdminModal(true);
+  };
+
+  const handleOpenEditAdmin = (staffMember) => {
+    setEditingAdminTarget(staffMember);
+    setAdminForm({
+      fullName: staffMember.full_name || '',
+      userId: staffMember.user_id || '',
+      email: staffMember.email || '',
+      password: '',
+      designation: staffMember.designation || 'Administrator / Faculty',
+      department: staffMember.department || 'Academics',
+      phoneNumber: staffMember.phone_number || '',
+      permissions: {
+        manage_exams: Boolean(staffMember.permissions?.manage_exams ?? true),
+        manage_questions: Boolean(staffMember.permissions?.manage_questions ?? true),
+        view_analytics: Boolean(staffMember.permissions?.view_analytics ?? true),
+        manage_students: Boolean(staffMember.permissions?.manage_students ?? false),
+        manage_settings: Boolean(staffMember.permissions?.manage_settings ?? false),
+        manage_admins: Boolean(staffMember.permissions?.manage_admins ?? false)
+      }
+    });
+    setShowAdminModal(true);
+  };
+
+  const handleSaveAdminProfile = async (e) => {
+    e.preventDefault();
+    if (!adminForm.fullName?.trim() || !adminForm.userId?.trim()) {
+      alert('Full Name and Admin User ID are required.');
+      return;
+    }
+    if (!editingAdminTarget && (!adminForm.password?.trim() || adminForm.password.trim().length < 6)) {
+      alert('Initial Password must be at least 6 characters.');
+      return;
+    }
+
+    setIsSavingAdmin(true);
+    try {
+      const headers = getAdminAuthHeaders();
+      if (editingAdminTarget) {
+        const res = await axios.put(
+          `${API_URL}/api/admin/staff/${editingAdminTarget.id}`,
+          adminForm,
+          { headers }
+        );
+        if (res.data?.success) {
+          setShowAdminModal(false);
+          fetchAdminStaff();
+        }
+      } else {
+        const res = await axios.post(
+          `${API_URL}/api/admin/staff`,
+          adminForm,
+          { headers }
+        );
+        if (res.data?.success) {
+          setShowAdminModal(false);
+          setCreatedAdminSlip(res.data.credentials);
+          fetchAdminStaff();
+        }
+      }
+    } catch (err) {
+      alert('Admin Profile Error: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setIsSavingAdmin(false);
+    }
+  };
+
+  const handleAdminResetPasswordSubmit = async (e) => {
+    e.preventDefault();
+    if (!adminResetPwModal || !adminNewPwVal.trim()) return;
+    if (adminNewPwVal.trim().length < 6) {
+      alert('Password must be at least 6 characters.');
+      return;
+    }
+    setIsResettingPassword(true);
+    try {
+      const res = await axios.post(
+        `${API_URL}/api/admin/staff/${adminResetPwModal.id}/reset-password`,
+        { password: adminNewPwVal.trim() },
+        { headers: getAdminAuthHeaders() }
+      );
+      if (res.data?.success) {
+        setAdminResetPwMsg(`Password updated to: "${adminNewPwVal.trim()}"`);
+      }
+    } catch (err) {
+      alert('Reset Password Error: ' + (err.response?.data?.error || err.message));
+    } finally {
+      setIsResettingPassword(false);
+    }
+  };
+
+  const handleDeleteAdminProfile = async (staffMember) => {
+    const label = staffMember.user_id || staffMember.email;
+    const confirmId = prompt(`CAUTION: Remove admin profile "${staffMember.full_name}" (${label})?\n\nType "${label}" to confirm:`);
+    if (confirmId !== label) {
+      if (confirmId !== null) alert('Confirmation did not match. Cancelled.');
+      return;
+    }
+    try {
+      await axios.delete(`${API_URL}/api/admin/staff/${staffMember.id}`, {
+        headers: getAdminAuthHeaders()
+      });
+      fetchAdminStaff();
+    } catch (err) {
+      alert('Delete Error: ' + (err.response?.data?.error || err.message));
+    }
+  };
+
   const handleOpenEditStudent = (student) => {
     setEditingStudentModal(student);
     setEditStudentForm({
@@ -792,6 +985,7 @@ export default function AdminPortal() {
                 Dashboard
               </button>
             </li>
+            {hasPerm('manage_exams') && (
             <li>
               <button
                 onClick={() => handleNavigation('exams')}
@@ -805,6 +999,8 @@ export default function AdminPortal() {
                 Exam Series
               </button>
             </li>
+            )}
+            {hasPerm('manage_questions') && (
             <li>
               <button
                 onClick={() => handleNavigation('question-bank')}
@@ -818,6 +1014,8 @@ export default function AdminPortal() {
                 Question Bank
               </button>
             </li>
+            )}
+            {hasPerm('view_analytics') && (
             <li>
               <button
                 onClick={() => handleNavigation('students')}
@@ -831,6 +1029,8 @@ export default function AdminPortal() {
                 Student Analytics
               </button>
             </li>
+            )}
+            {(hasPerm('manage_students') || hasPerm('manage_settings') || canManageAdmins) && (
             <li>
               <button
                 onClick={() => handleNavigation('settings')}
@@ -844,9 +1044,11 @@ export default function AdminPortal() {
                 Manage Workspace
               </button>
             </li>
+            )}
           </ul>
         </nav>
 
+        {hasPerm('manage_exams') && (
         <div className="p-4 border-t border-slate-900/60">
           <button
             onClick={() => { setIsMobileSidebarOpen(false); navigate('/admin/add-test'); }}
@@ -856,6 +1058,7 @@ export default function AdminPortal() {
             Create New Exam
           </button>
         </div>
+        )}
 
         <div className="p-4 border-t border-slate-900/60 flex flex-col gap-1">
           <button
@@ -2405,43 +2608,140 @@ export default function AdminPortal() {
 
                       {workspaceTab === 'access' && (
                         <div className="bg-[#060913]/60 border border-slate-900/60 rounded-2xl p-6 md:p-8 shadow-xl space-y-6">
-                          <div className="border-b border-slate-900/60 pb-4">
-                            <h3 className="font-headline font-bold text-lg text-slate-200">Administrator Access Control</h3>
-                            <p className="text-xs text-slate-500 mt-1">Authorized admin profiles with elevated permissions on examinations and user directories.</p>
-                          </div>
-                          <div className="space-y-3 font-mono text-xs">
-                            <div className="flex items-center justify-between p-4 bg-slate-950/80 rounded-xl border border-slate-900">
-                              <div className="flex items-center gap-3">
-                                <span className="material-symbols-outlined text-[#81c3d7] text-2xl">shield_person</span>
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-slate-100">Karthik Sai Anala</span>
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-950 border border-cyan-800 text-cyan-300 font-bold">DBA</span>
-                                  </div>
-                                  <span className="text-[11px] text-slate-400">karthiksaianala@gmail.com</span>
-                                </div>
-                              </div>
-                              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold text-[10px] uppercase">
-                                Superadmin
-                              </span>
+                          <div className="border-b border-slate-900/60 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                              <h3 className="font-headline font-bold text-lg text-slate-200">Administrator Access Control</h3>
+                              <p className="text-xs text-slate-500 mt-1">
+                                Authorized admin profiles and their assigned workspace permissions. Provisioning is restricted to Superadmin &amp; Database Administrator.
+                              </p>
                             </div>
+                            {canManageAdmins && (
+                              <button
+                                type="button"
+                                onClick={handleOpenCreateAdmin}
+                                className="px-4 py-2.5 rounded-xl bg-[#1282a2] hover:bg-[#159cc2] text-white text-xs font-bold uppercase tracking-wider cursor-pointer border-none shadow-[0_0_20px_rgba(18,130,162,0.35)] inline-flex items-center gap-2 shrink-0"
+                              >
+                                <span className="material-symbols-outlined text-base">person_add</span>
+                                <span>Create Admin Profile</span>
+                              </button>
+                            )}
+                          </div>
 
-                            <div className="flex items-center justify-between p-4 bg-slate-950/80 rounded-xl border border-slate-900">
-                              <div className="flex items-center gap-3">
-                                <span className="material-symbols-outlined text-[#81c3d7] text-2xl">admin_panel_settings</span>
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="font-bold text-slate-100">Database Administrator</span>
-                                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-950 border border-cyan-800 text-cyan-300 font-bold">DBA2</span>
-                                  </div>
-                                  <span className="text-[11px] text-slate-400">ikshatests@zohomail.in</span>
-                                </div>
-                              </div>
-                              <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-bold text-[10px] uppercase">
-                                Administrator
-                              </span>
+                          {!canManageAdmins && (
+                            <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-800/40 text-amber-300 text-xs font-mono flex items-center gap-2">
+                              <span className="material-symbols-outlined text-base">lock</span>
+                              <span>Read-only view: Only Superadmin and Database Administrator can create or modify admin profiles.</span>
                             </div>
-                          </div>
+                          )}
+
+                          {loadingAdminStaff ? (
+                            <div className="py-10 text-center text-xs font-mono text-slate-500">Loading administrator profiles...</div>
+                          ) : adminStaff.length === 0 ? (
+                            <div className="py-10 text-center text-xs font-mono text-slate-500">No administrator profiles found.</div>
+                          ) : (
+                            <div className="space-y-3 font-mono text-xs">
+                              {adminStaff.map((staffMember) => {
+                                const isSuper = staffMember.is_super_admin || staffMember.email?.toLowerCase() === 'karthiksaianala@gmail.com' || staffMember.user_id?.toUpperCase() === 'DBA';
+                                const isDBA = !isSuper && (staffMember.user_id?.toUpperCase() === 'DBA2' || staffMember.email?.toLowerCase() === 'ikshatests@zohomail.in');
+                                const perms = staffMember.permissions || {};
+                                const permLabels = [
+                                  { key: 'manage_exams', label: 'Exams' },
+                                  { key: 'manage_questions', label: 'Question Bank' },
+                                  { key: 'view_analytics', label: 'Analytics' },
+                                  { key: 'manage_students', label: 'Students' },
+                                  { key: 'manage_settings', label: 'Settings' },
+                                  { key: 'manage_admins', label: 'Admins' }
+                                ];
+
+                                return (
+                                  <div key={staffMember.id} className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 bg-slate-950/80 rounded-xl border border-slate-900">
+                                    <div className="flex items-start gap-3">
+                                      <span className="material-symbols-outlined text-[#81c3d7] text-2xl mt-0.5">
+                                        {isSuper ? 'shield_person' : 'admin_panel_settings'}
+                                      </span>
+                                      <div className="space-y-1">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                          <span className="font-bold text-slate-100">{staffMember.full_name}</span>
+                                          {staffMember.user_id && (
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] bg-cyan-950 border border-cyan-800 text-cyan-300 font-bold">
+                                              {staffMember.user_id}
+                                            </span>
+                                          )}
+                                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${
+                                            isSuper
+                                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                              : isDBA
+                                              ? 'bg-purple-500/10 text-purple-300 border-purple-500/30'
+                                              : 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                                          }`}>
+                                            {isSuper ? 'Superadmin' : isDBA ? 'Database Admin' : 'Administrator'}
+                                          </span>
+                                        </div>
+                                        <div className="text-[11px] text-slate-400">
+                                          {staffMember.email} {staffMember.designation ? `• ${staffMember.designation}` : ''} {staffMember.department ? `(${staffMember.department})` : ''}
+                                        </div>
+                                        <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                                          {isSuper || isDBA ? (
+                                            <span className="px-2 py-0.5 rounded bg-emerald-950/40 border border-emerald-800/40 text-emerald-300 text-[10px]">
+                                              Full Unrestricted Access
+                                            </span>
+                                          ) : (
+                                            permLabels.map(p => (
+                                              <span
+                                                key={p.key}
+                                                className={`px-2 py-0.5 rounded text-[10px] border ${
+                                                  perms[p.key]
+                                                    ? 'bg-cyan-950/40 border-cyan-800/40 text-cyan-300'
+                                                    : 'bg-slate-900/50 border-slate-800 text-slate-600 line-through'
+                                                }`}
+                                              >
+                                                {p.label}
+                                              </span>
+                                            ))
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    {canManageAdmins && !isSuper && (
+                                      <div className="flex items-center gap-1.5 self-end md:self-center shrink-0">
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenEditAdmin(staffMember)}
+                                          className="px-2.5 py-1.5 rounded-lg text-cyan-400 hover:bg-cyan-500/15 border border-cyan-500/25 bg-cyan-500/10 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                          title="Edit Admin Profile & Access Controls"
+                                        >
+                                          <span className="material-symbols-outlined text-[14px]">edit</span>
+                                          <span>Access</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setAdminResetPwModal(staffMember);
+                                            setAdminNewPwVal(generateRandomPassword());
+                                            setAdminResetPwMsg('');
+                                          }}
+                                          className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[11px] font-bold cursor-pointer inline-flex items-center gap-1"
+                                          title="Reset Admin Password"
+                                        >
+                                          <span className="material-symbols-outlined text-[14px]">vpn_key</span>
+                                          <span>Reset</span>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleDeleteAdminProfile(staffMember)}
+                                          className="p-1.5 rounded-lg text-slate-500 hover:text-red-400 hover:bg-red-500/10 cursor-pointer border-none bg-transparent"
+                                          title="Remove Admin Profile"
+                                        >
+                                          <span className="material-symbols-outlined text-[16px]">delete</span>
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>
@@ -3346,6 +3646,355 @@ export default function AdminPortal() {
                       <span>Save Changes</span>
                     </>
                   )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Create / Edit Admin Profile Modal (with Access Controls) ── */}
+      {showAdminModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0b0f19] border border-slate-800 rounded-2xl w-full max-w-xl max-h-[90vh] overflow-y-auto shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-900 flex justify-between items-center sticky top-0 bg-[#0b0f19] z-10">
+              <div className="flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-cyan-400 text-2xl">admin_panel_settings</span>
+                <h3 className="font-headline font-bold text-lg text-slate-100">
+                  {editingAdminTarget ? 'Edit Admin Profile & Access Control' : 'Create Admin Profile & Access Control'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdminModal(false)}
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-900 border-none bg-transparent cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAdminProfile} className="p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Admin Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Dr. Rajesh Kumar"
+                    value={adminForm.fullName}
+                    onChange={(e) => setAdminForm({ ...adminForm, fullName: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Admin User ID *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. FAC-PHY-01"
+                    value={adminForm.userId}
+                    onChange={(e) => setAdminForm({ ...adminForm, userId: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-mono font-bold focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                  Email Address (Optional)
+                </label>
+                <input
+                  type="email"
+                  placeholder="e.g. faculty@ikshatests.in (or auto-generated from User ID)"
+                  value={adminForm.email}
+                  onChange={(e) => setAdminForm({ ...adminForm, email: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-[#1282a2]"
+                />
+              </div>
+
+              {!editingAdminTarget && (
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">
+                      Initial Password *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setAdminForm({ ...adminForm, password: generateRandomPassword() })}
+                      className="text-[10px] text-[#1282a2] hover:underline font-mono font-bold cursor-pointer bg-transparent border-none p-0 inline-flex items-center gap-1"
+                    >
+                      <span className="material-symbols-outlined text-[12px]">password</span>
+                      Generate Random
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Min 6 characters"
+                    value={adminForm.password}
+                    onChange={(e) => setAdminForm({ ...adminForm, password: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-mono font-bold focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={adminForm.designation}
+                    onChange={(e) => setAdminForm({ ...adminForm, designation: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-100 focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Department
+                  </label>
+                  <input
+                    type="text"
+                    value={adminForm.department}
+                    onChange={(e) => setAdminForm({ ...adminForm, department: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-100 focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Phone
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Optional"
+                    value={adminForm.phoneNumber}
+                    onChange={(e) => setAdminForm({ ...adminForm, phoneNumber: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#1282a2]"
+                  />
+                </div>
+              </div>
+
+              {/* Access Control Permission Toggles */}
+              <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-[11px] font-mono font-bold uppercase text-cyan-300 tracking-wider flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-sm">shield</span>
+                    Access Control Permissions
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setAdminForm({
+                        ...adminForm,
+                        permissions: { manage_exams: true, manage_questions: true, view_analytics: true, manage_students: false, manage_settings: false, manage_admins: false }
+                      })}
+                      className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-mono cursor-pointer"
+                    >
+                      Faculty Preset
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminForm({
+                        ...adminForm,
+                        permissions: { manage_exams: false, manage_questions: true, view_analytics: false, manage_students: false, manage_settings: false, manage_admins: false }
+                      })}
+                      className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-mono cursor-pointer"
+                    >
+                      Question Author
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminForm({
+                        ...adminForm,
+                        permissions: { manage_exams: true, manage_questions: true, view_analytics: true, manage_students: true, manage_settings: true, manage_admins: false }
+                      })}
+                      className="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-mono cursor-pointer"
+                    >
+                      All Standard
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {[
+                    { key: 'manage_exams', title: 'Exam Series & Tests', desc: 'Create, edit & publish exams' },
+                    { key: 'manage_questions', title: 'Question Bank', desc: 'Add, edit & bulk upload questions' },
+                    { key: 'view_analytics', title: 'Student Analytics', desc: 'View class & exam performance' },
+                    { key: 'manage_students', title: 'Student Accounts', desc: 'Create, edit & reset student IDs' },
+                    { key: 'manage_settings', title: 'Workspace Settings', desc: 'Branding, payments & notifications' },
+                    { key: 'manage_admins', title: 'Manage Admins', desc: 'Create & edit admin access controls' }
+                  ].map((perm) => (
+                    <label
+                      key={perm.key}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                        adminForm.permissions[perm.key]
+                          ? 'bg-cyan-950/30 border-cyan-700/50 text-slate-100'
+                          : 'bg-slate-900/40 border-slate-800/80 text-slate-400'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(adminForm.permissions[perm.key])}
+                        onChange={(e) => setAdminForm({
+                          ...adminForm,
+                          permissions: { ...adminForm.permissions, [perm.key]: e.target.checked }
+                        })}
+                        className="mt-0.5 accent-cyan-400 cursor-pointer"
+                      />
+                      <div>
+                        <div className="text-xs font-bold leading-tight">{perm.title}</div>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{perm.desc}</div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-900 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAdminModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 text-xs font-bold uppercase tracking-wider cursor-pointer bg-transparent"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingAdmin}
+                  className="px-5 py-2.5 rounded-xl bg-[#1282a2] hover:bg-[#159cc2] text-white text-xs font-bold uppercase tracking-wider cursor-pointer border-none shadow-[0_0_20px_rgba(18,130,162,0.4)] flex items-center gap-2"
+                >
+                  {isSavingAdmin ? (
+                    <>
+                      <span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="material-symbols-outlined text-sm">verified_user</span>
+                      <span>{editingAdminTarget ? 'Save Admin & Access' : 'Create Admin Profile'}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Created Admin Credentials Slip Modal ── */}
+      {createdAdminSlip && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0b0f19] border border-emerald-500/40 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-900 flex justify-between items-center bg-emerald-950/20">
+              <div className="flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-emerald-400 text-2xl">verified_user</span>
+                <h3 className="font-headline font-bold text-lg text-emerald-200">Admin Profile Created!</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreatedAdminSlip(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white border-none bg-transparent cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+            <div className="p-6 space-y-4 font-mono text-xs">
+              <div className="p-4 bg-slate-950 border border-slate-800 rounded-xl space-y-2">
+                <div className="flex justify-between"><span className="text-slate-500">Admin Name:</span><span className="text-slate-100 font-bold">{createdAdminSlip.fullName}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Admin ID:</span><span className="text-cyan-300 font-bold">{createdAdminSlip.userId}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Login Email:</span><span className="text-slate-200">{createdAdminSlip.email}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">Password:</span><span className="text-amber-300 font-bold">{createdAdminSlip.password}</span></div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const txt = `IKSHATESTS Admin Credentials\nName: ${createdAdminSlip.fullName}\nUser ID: ${createdAdminSlip.userId}\nEmail: ${createdAdminSlip.email}\nPassword: ${createdAdminSlip.password}\nPortal: ${window.location.origin}/login`;
+                    navigator.clipboard.writeText(txt);
+                    alert('Admin credentials copied!');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold cursor-pointer border-none"
+                >
+                  Copy Credentials
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCreatedAdminSlip(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 cursor-pointer bg-transparent"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Admin Reset Password Modal ── */}
+      {adminResetPwModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0b0f19] border border-slate-800 rounded-2xl w-full max-w-md overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-900 flex justify-between items-center">
+              <div className="flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-amber-400 text-2xl">vpn_key</span>
+                <h3 className="font-headline font-bold text-lg text-slate-100">Reset Admin Password</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAdminResetPwModal(null)}
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-300 border-none bg-transparent cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+            <form onSubmit={handleAdminResetPasswordSubmit} className="p-6 space-y-4">
+              <div className="p-3 bg-slate-950 border border-slate-900 rounded-xl space-y-1 text-xs font-mono">
+                <div className="font-bold text-slate-200">{adminResetPwModal.full_name}</div>
+                <div className="text-cyan-400">{adminResetPwModal.user_id || adminResetPwModal.email}</div>
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400">New Password *</label>
+                  <button
+                    type="button"
+                    onClick={() => setAdminNewPwVal(generateRandomPassword())}
+                    className="text-[10px] text-[#1282a2] hover:underline font-mono font-bold cursor-pointer bg-transparent border-none p-0"
+                  >
+                    Generate Random
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={adminNewPwVal}
+                  onChange={(e) => setAdminNewPwVal(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-mono font-bold focus:outline-none focus:border-[#1282a2]"
+                />
+              </div>
+              {adminResetPwMsg && (
+                <div className="p-3 bg-emerald-950/40 border border-emerald-500/40 rounded-xl text-xs text-emerald-300 font-mono">
+                  {adminResetPwMsg}
+                </div>
+              )}
+              <div className="pt-3 border-t border-slate-900 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setAdminResetPwModal(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 text-xs font-bold uppercase cursor-pointer bg-transparent"
+                >
+                  {adminResetPwMsg ? 'Close' : 'Cancel'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isResettingPassword}
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs uppercase cursor-pointer border-none"
+                >
+                  {isResettingPassword ? 'Updating...' : 'Update Password'}
                 </button>
               </div>
             </form>

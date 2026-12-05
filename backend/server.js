@@ -803,7 +803,7 @@ app.post('/api/auth/resolve-identifier', async (req, res) => {
       try {
         const { data, error } = await supabaseAdmin
           .from('admin_profiles')
-          .select('id, email, full_name, designation, department, user_id, institution_id, is_super_admin')
+          .select('id, email, full_name, designation, department, user_id, institution_id, is_super_admin, permissions')
           .or(`user_id.ilike.${identifier},email.ilike.${identifier}`)
           .maybeSingle();
         if (!error && data) adminProfile = data;
@@ -872,6 +872,7 @@ app.post('/api/auth/resolve-identifier', async (req, res) => {
           role: 'admin',
           designation: adminProfile.designation || 'Administrator / Faculty',
           is_super_admin: isSuperAdmin,
+          permissions: adminProfile.permissions || null,
           subdomain: tenant?.subdomain || (isSuperAdmin ? null : null),
           institution: tenant ? {
             id: tenant.id,
@@ -1026,6 +1027,65 @@ app.get('/api/admin/students', async (req, res) => {
   }
 });
 
+const DEFAULT_ADMIN_PERMISSIONS = {
+  manage_exams: true,
+  manage_questions: true,
+  view_analytics: true,
+  manage_students: false,
+  manage_settings: false,
+  manage_admins: false
+};
+
+function sanitizeAdminPermissions(perms = {}) {
+  return {
+    manage_exams: Boolean(perms.manage_exams),
+    manage_questions: Boolean(perms.manage_questions),
+    view_analytics: Boolean(perms.view_analytics),
+    manage_students: Boolean(perms.manage_students),
+    manage_settings: Boolean(perms.manage_settings),
+    manage_admins: Boolean(perms.manage_admins)
+  };
+}
+
+async function isPrivilegedAdminRequester(req) {
+  const reqId = String(req.headers['x-admin-id'] || req.body?.requesterId || '').trim();
+  const reqUserId = String(req.headers['x-admin-userid'] || req.body?.requesterUserId || '').trim().toUpperCase();
+  const reqEmail = String(req.headers['x-admin-email'] || req.body?.requesterEmail || '').trim().toLowerCase();
+
+  if (
+    reqEmail === 'karthiksaianala@gmail.com' ||
+    reqEmail === 'ikshatests@zohomail.in' ||
+    reqUserId === 'DBA' ||
+    reqUserId === 'DBA2'
+  ) {
+    return true;
+  }
+
+  if (reqId) {
+    try {
+      const { data: ap } = await supabaseAdmin
+        .from('admin_profiles')
+        .select('id, email, user_id, is_super_admin, permissions')
+        .eq('id', reqId)
+        .maybeSingle();
+      if (ap) {
+        if (
+          ap.is_super_admin ||
+          ap.email?.toLowerCase() === 'karthiksaianala@gmail.com' ||
+          ap.email?.toLowerCase() === 'ikshatests@zohomail.in' ||
+          ap.user_id?.toUpperCase() === 'DBA' ||
+          ap.user_id?.toUpperCase() === 'DBA2' ||
+          ap.permissions?.manage_admins === true
+        ) {
+          return true;
+        }
+      }
+    } catch (e) {}
+  }
+
+  return false;
+}
+
 // Get administrator / faculty staff profiles (from dedicated admin_profiles)
 app.get('/api/admin/staff', async (req, res) => {
   try {
@@ -1036,7 +1096,10 @@ app.get('/api/admin/staff', async (req, res) => {
         .select('*')
         .order('created_at', { ascending: false });
       if (!error && data && data.length > 0) {
-        staff = data;
+        staff = data.map(s => ({
+          ...s,
+          permissions: s.permissions || DEFAULT_ADMIN_PERMISSIONS
+        }));
       } else {
         // Fallback to profiles table where role = 'admin' or email matches
         const { data: legacyAdmins } = await supabaseAdmin
@@ -1046,7 +1109,8 @@ app.get('/api/admin/staff', async (req, res) => {
         staff = (legacyAdmins || []).map(a => ({
           ...a,
           designation: 'Administrator / Faculty',
-          department: 'Academics'
+          department: 'Academics',
+          permissions: DEFAULT_ADMIN_PERMISSIONS
         }));
       }
     } catch (e) {
@@ -1056,6 +1120,241 @@ app.get('/api/admin/staff', async (req, res) => {
   } catch (err) {
     console.error('[GET_STAFF_ERROR]', err.message);
     res.status(500).json({ error: 'Failed to retrieve staff profiles.' });
+  }
+});
+
+// Create a new administrator / faculty profile (Superadmin & DBA only)
+app.post('/api/admin/staff', async (req, res) => {
+  try {
+    const allowed = await isPrivilegedAdminRequester(req);
+    if (!allowed) {
+      return res.status(403).json({ error: 'Access denied. Only Superadmin or Database Administrator can create admin profiles.' });
+    }
+
+    const { fullName, userId, email, password, designation, department, phoneNumber, permissions } = req.body || {};
+    if (!fullName || !userId || !password) {
+      return res.status(400).json({ error: 'Full Name, Admin User ID, and Password are required.' });
+    }
+    if (String(password).trim().length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    }
+
+    const cleanFullName = fullName.trim();
+    const cleanUserId = userId.trim();
+    const cleanEmail = email && email.trim()
+      ? email.trim().toLowerCase()
+      : `${cleanUserId.toLowerCase().replace(/[^a-z0-9]/g, '')}@ikshatests.com`;
+    const cleanPassword = String(password).trim();
+    const cleanDesignation = designation ? designation.trim() : 'Administrator / Faculty';
+    const cleanDepartment = department ? department.trim() : 'Academics';
+    const cleanPhone = phoneNumber ? phoneNumber.trim() : null;
+    const cleanPerms = sanitizeAdminPermissions(permissions || DEFAULT_ADMIN_PERMISSIONS);
+
+    // Check duplicates in admin_profiles
+    const { data: existingAdmin } = await supabaseAdmin
+      .from('admin_profiles')
+      .select('id, user_id, email')
+      .or(`user_id.ilike.${cleanUserId},email.eq.${cleanEmail}`)
+      .maybeSingle();
+
+    if (existingAdmin) {
+      return res.status(409).json({
+        error: `Admin User ID "${cleanUserId}" or Email "${cleanEmail}" is already registered.`
+      });
+    }
+
+    // Create Supabase Auth user
+    const { data: authData, error: authError } = await supabaseAdmin.auth.admin.createUser({
+      email: cleanEmail,
+      password: cleanPassword,
+      email_confirm: true,
+      user_metadata: {
+        full_name: cleanFullName,
+        role: 'admin',
+        user_id: cleanUserId,
+        designation: cleanDesignation,
+        department: cleanDepartment
+      }
+    });
+
+    if (authError) {
+      return res.status(400).json({ error: authError.message || 'Failed to create admin auth account.' });
+    }
+
+    const newId = authData.user.id;
+    const adminPayload = {
+      id: newId,
+      user_id: cleanUserId,
+      email: cleanEmail,
+      full_name: cleanFullName,
+      designation: cleanDesignation,
+      department: cleanDepartment,
+      phone_number: cleanPhone,
+      permissions: cleanPerms
+    };
+
+    const { data: inserted, error: insErr } = await supabaseAdmin
+      .from('admin_profiles')
+      .upsert(adminPayload)
+      .select()
+      .single();
+
+    if (insErr) {
+      console.warn('[CREATE_ADMIN_PROFILE_WARN]', insErr.message);
+    }
+
+    res.json({
+      success: true,
+      staff: inserted || adminPayload,
+      credentials: {
+        fullName: cleanFullName,
+        userId: cleanUserId,
+        email: cleanEmail,
+        password: cleanPassword,
+        designation: cleanDesignation,
+        department: cleanDepartment,
+        permissions: cleanPerms
+      }
+    });
+  } catch (err) {
+    console.error('[CREATE_ADMIN_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to create admin profile.' });
+  }
+});
+
+// Update an existing administrator profile & access controls (Superadmin & DBA only)
+app.put('/api/admin/staff/:id', async (req, res) => {
+  try {
+    const allowed = await isPrivilegedAdminRequester(req);
+    if (!allowed) {
+      return res.status(403).json({ error: 'Access denied. Only Superadmin or Database Administrator can update admin profiles.' });
+    }
+
+    const { id } = req.params;
+    const { fullName, userId, email, designation, department, phoneNumber, permissions } = req.body || {};
+    if (!fullName || !userId) {
+      return res.status(400).json({ error: 'Full Name and Admin User ID are required.' });
+    }
+
+    const cleanFullName = fullName.trim();
+    const cleanUserId = userId.trim();
+    const cleanEmail = email && email.trim()
+      ? email.trim().toLowerCase()
+      : `${cleanUserId.toLowerCase().replace(/[^a-z0-9]/g, '')}@ikshatests.com`;
+    const cleanDesignation = designation ? designation.trim() : 'Administrator / Faculty';
+    const cleanDepartment = department ? department.trim() : 'Academics';
+    const cleanPhone = phoneNumber ? phoneNumber.trim() : null;
+    const cleanPerms = sanitizeAdminPermissions(permissions || DEFAULT_ADMIN_PERMISSIONS);
+
+    // Prevent conflicts with other admin_profiles
+    const { data: conflict } = await supabaseAdmin
+      .from('admin_profiles')
+      .select('id, user_id, email')
+      .neq('id', id)
+      .or(`user_id.ilike.${cleanUserId},email.eq.${cleanEmail}`)
+      .maybeSingle();
+
+    if (conflict) {
+      return res.status(409).json({
+        error: `Admin User ID "${cleanUserId}" or Email "${cleanEmail}" is already assigned to another admin.`
+      });
+    }
+
+    await supabaseAdmin.auth.admin.updateUserById(id, {
+      email: cleanEmail,
+      user_metadata: {
+        full_name: cleanFullName,
+        role: 'admin',
+        user_id: cleanUserId,
+        designation: cleanDesignation,
+        department: cleanDepartment
+      }
+    }).catch(e => console.warn('[UPDATE_ADMIN_AUTH_WARN]', e.message));
+
+    const updatePayload = {
+      user_id: cleanUserId,
+      email: cleanEmail,
+      full_name: cleanFullName,
+      designation: cleanDesignation,
+      department: cleanDepartment,
+      phone_number: cleanPhone,
+      permissions: cleanPerms
+    };
+
+    const { data: updated, error: upErr } = await supabaseAdmin
+      .from('admin_profiles')
+      .update(updatePayload)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (upErr) throw upErr;
+
+    res.json({ success: true, staff: updated || { id, ...updatePayload } });
+  } catch (err) {
+    console.error('[UPDATE_ADMIN_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to update admin profile.' });
+  }
+});
+
+// Reset password for an administrator profile (Superadmin & DBA only)
+app.post('/api/admin/staff/:id/reset-password', async (req, res) => {
+  try {
+    const allowed = await isPrivilegedAdminRequester(req);
+    if (!allowed) {
+      return res.status(403).json({ error: 'Access denied. Only Superadmin or Database Administrator can reset admin passwords.' });
+    }
+
+    const { id } = req.params;
+    const rawPassword = req.body?.password || req.body?.newPassword || '';
+    const password = typeof rawPassword === 'string' ? rawPassword.trim() : String(rawPassword || '').trim();
+    if (!password || password.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+    }
+
+    const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(id, { password });
+    if (updateError) {
+      return res.status(400).json({ error: updateError.message || 'Failed to reset admin password.' });
+    }
+
+    res.json({ success: true, message: 'Admin password updated successfully.' });
+  } catch (err) {
+    console.error('[RESET_ADMIN_PW_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to reset admin password.' });
+  }
+});
+
+// Delete an administrator profile (Superadmin & DBA only)
+app.delete('/api/admin/staff/:id', async (req, res) => {
+  try {
+    const allowed = await isPrivilegedAdminRequester(req);
+    if (!allowed) {
+      return res.status(403).json({ error: 'Access denied. Only Superadmin or Database Administrator can remove admin profiles.' });
+    }
+
+    const { id } = req.params;
+    const reqId = String(req.headers['x-admin-id'] || '').trim();
+    if (reqId && reqId === id) {
+      return res.status(400).json({ error: 'You cannot delete your own active admin account.' });
+    }
+
+    const { data: target } = await supabaseAdmin
+      .from('admin_profiles')
+      .select('id, email, user_id, is_super_admin')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (target && (target.is_super_admin || target.email?.toLowerCase() === 'karthiksaianala@gmail.com' || target.user_id?.toUpperCase() === 'DBA')) {
+      return res.status(403).json({ error: 'Primary Superadmin profile cannot be deleted.' });
+    }
+
+    await supabaseAdmin.auth.admin.deleteUser(id).catch(e => console.warn('[DELETE_ADMIN_AUTH_WARN]', e.message));
+    await supabaseAdmin.from('admin_profiles').delete().eq('id', id);
+
+    res.json({ success: true, message: 'Admin profile removed successfully.' });
+  } catch (err) {
+    console.error('[DELETE_ADMIN_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to delete admin profile.' });
   }
 });
 

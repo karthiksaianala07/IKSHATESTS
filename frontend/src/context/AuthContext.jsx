@@ -129,7 +129,7 @@ export function AuthProvider({ children }) {
       const adminRes = await withTimeout(
         supabase
           .from('admin_profiles')
-          .select('full_name, designation, department, phone_number, user_id')
+          .select('full_name, designation, department, phone_number, user_id, permissions, is_super_admin')
           .eq('id', supabaseUser.id)
           .maybeSingle(),
         1500
