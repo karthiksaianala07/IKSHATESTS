@@ -124,6 +124,10 @@ export default function AdminPortal() {
     scheduled_at: ''
   });
 
+  // Reschedule & Republish Modal
+  const [rescheduleModal, setRescheduleModal] = useState(null);
+  const [isRepublishing, setIsRepublishing] = useState(false);
+
   // Workspace Tab state ('students' | 'branding' | 'payments' | 'notifications' | 'access')
   const [workspaceTab, setWorkspaceTab] = useState('students');
   const [enrolledStudents, setEnrolledStudents] = useState([]);
@@ -384,13 +388,55 @@ export default function AdminPortal() {
     }
   };
 
+  const toLocalDatetimeInput = (isoStr) => {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const handleOpenRescheduleModal = (test) => {
+    setRescheduleModal({
+      id: test.id,
+      title: test.title || '',
+      duration_minutes: test.duration_minutes || 180,
+      scheduled_at: toLocalDatetimeInput(test.scheduled_at),
+      resetAttempts: false
+    });
+  };
+
+  const handleRepublishSubmit = async (e) => {
+    e.preventDefault();
+    if (!rescheduleModal) return;
+    setIsRepublishing(true);
+    try {
+      const res = await axios.post(`${API_URL}/api/admin/tests/${rescheduleModal.id}/republish`, {
+        title: rescheduleModal.title,
+        duration_minutes: parseInt(rescheduleModal.duration_minutes, 10) || 180,
+        scheduled_at: rescheduleModal.scheduled_at ? new Date(rescheduleModal.scheduled_at).toISOString() : null,
+        resetAttempts: Boolean(rescheduleModal.resetAttempts)
+      });
+      if (res.data?.success) {
+        setRescheduleModal(null);
+        fetchAdminTests();
+        fetchStats();
+        alert(res.data.message || 'Test rescheduled & republished successfully!');
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || err.message || 'Failed to reschedule and republish test.');
+    } finally {
+      setIsRepublishing(false);
+    }
+  };
+
   const handleOpenEditTest = (test) => {
     setEditingTest({
       id: test.id,
       title: test.title,
       category: test.category || '',
       duration_minutes: test.duration_minutes || 180,
-      scheduled_at: test.scheduled_at ? new Date(test.scheduled_at).toISOString().slice(0, 16) : ''
+      scheduled_at: toLocalDatetimeInput(test.scheduled_at)
     });
     setShowEditTestModal(true);
   };
@@ -1674,6 +1720,12 @@ export default function AdminPortal() {
                                             <span className="material-symbols-outlined text-[14px]">help</span>
                                             {test.question_count || 0} Questions
                                           </span>
+                                          {test.scheduled_at && (
+                                            <span className="text-cyan-300 flex items-center gap-1">
+                                              <span className="material-symbols-outlined text-[14px]">event</span>
+                                              {new Date(test.scheduled_at).toLocaleString()}
+                                            </span>
+                                          )}
                                         </div>
                                       </div>
                                     </div>
@@ -1711,6 +1763,16 @@ export default function AdminPortal() {
                                           >
                                             <span className="material-symbols-outlined text-base">picture_as_pdf</span>
                                             <span>Question Paper View</span>
+                                          </button>
+
+                                          {/* Reschedule & Republish */}
+                                          <button
+                                            onClick={() => handleOpenRescheduleModal(test)}
+                                            className="px-3 py-2 rounded-xl bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                                            title="Reschedule date/time and republish this test"
+                                          >
+                                            <span className="material-symbols-outlined text-base">event_repeat</span>
+                                            <span>Reschedule / Republish</span>
                                           </button>
 
                                           {/* Unpublish back to draft */}
@@ -3158,6 +3220,117 @@ export default function AdminPortal() {
                   className="px-5 py-2.5 rounded-xl bg-primary hover:brightness-110 text-white text-xs font-bold uppercase tracking-wider cursor-pointer border-none shadow-md"
                 >
                   Update Test Blueprint
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ── Reschedule & Republish Test Modal ── */}
+      {rescheduleModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0b0f19] border border-slate-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200">
+            <div className="p-6 border-b border-slate-900 flex justify-between items-center">
+              <div className="flex items-center gap-2.5">
+                <span className="material-symbols-outlined text-emerald-400 text-2xl">event_repeat</span>
+                <h3 className="font-headline font-bold text-lg text-slate-100">Reschedule &amp; Republish Test</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRescheduleModal(null)}
+                className="p-1 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-900 border-none bg-transparent cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-xl">close</span>
+              </button>
+            </div>
+
+            <form onSubmit={handleRepublishSubmit} className="p-6 space-y-4">
+              <div>
+                <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                  Exam Title
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={rescheduleModal.title}
+                  onChange={(e) => setRescheduleModal({ ...rescheduleModal, title: e.target.value })}
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 focus:outline-none focus:border-emerald-500 font-medium"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider">
+                      New Schedule (Local Time)
+                    </label>
+                    {rescheduleModal.scheduled_at && (
+                      <button
+                        type="button"
+                        onClick={() => setRescheduleModal({ ...rescheduleModal, scheduled_at: '' })}
+                        className="text-[10px] text-cyan-400 hover:underline font-mono bg-transparent border-none p-0 cursor-pointer"
+                      >
+                        Make Immediate
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="datetime-local"
+                    value={rescheduleModal.scheduled_at}
+                    onChange={(e) => setRescheduleModal({ ...rescheduleModal, scheduled_at: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-mono focus:outline-none focus:border-emerald-500 [color-scheme:dark]"
+                  />
+                  <span className="text-[10px] text-slate-500 block mt-1">
+                    Leave blank to make immediately available.
+                  </span>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-mono font-bold uppercase text-slate-400 tracking-wider block mb-1.5">
+                    Duration (Minutes)
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="600"
+                    value={rescheduleModal.duration_minutes}
+                    onChange={(e) => setRescheduleModal({ ...rescheduleModal, duration_minutes: e.target.value })}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-100 font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3.5 rounded-xl bg-amber-950/20 border border-amber-700/40 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(rescheduleModal.resetAttempts)}
+                  onChange={(e) => setRescheduleModal({ ...rescheduleModal, resetAttempts: e.target.checked })}
+                  className="mt-0.5 accent-amber-400 cursor-pointer"
+                />
+                <div className="text-xs">
+                  <div className="font-bold text-amber-200">Reset previous student attempts</div>
+                  <div className="text-[11px] text-slate-400 mt-0.5">
+                    If checked, clears prior submissions for this test so students can retake it fresh. Leave unchecked to preserve existing scores.
+                  </div>
+                </div>
+              </label>
+
+              <div className="pt-4 border-t border-slate-900 flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRescheduleModal(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-800 text-slate-400 hover:text-slate-200 text-xs font-bold uppercase tracking-wider cursor-pointer bg-transparent"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isRepublishing}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider cursor-pointer border-none shadow-md inline-flex items-center gap-2 disabled:opacity-50"
+                >
+                  <span className="material-symbols-outlined text-sm">{isRepublishing ? 'hourglass_top' : 'rocket_launch'}</span>
+                  <span>{isRepublishing ? 'Republishing…' : 'Confirm & Republish'}</span>
                 </button>
               </div>
             </form>

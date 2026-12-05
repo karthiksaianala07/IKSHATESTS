@@ -3338,6 +3338,75 @@ app.post('/api/admin/tests/:id/publish', async (req, res) => {
   }
 });
 
+// 7.10b2 Reschedule & Republish an existing test (optionally resetting prior student attempts)
+app.post('/api/admin/tests/:id/republish', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { scheduled_at, duration_minutes, title, resetAttempts } = req.body || {};
+
+    const { data: currentTest, error: curErr } = await supabaseAdmin
+      .from('tests')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (curErr || !currentTest) {
+      return res.status(404).json({ error: 'Test not found.' });
+    }
+
+    const cleanCategory = (currentTest.category || '').replace('__draft', '');
+    const updates = {
+      category: cleanCategory,
+      status: 'published',
+      scheduled_at: scheduled_at !== undefined ? (scheduled_at || null) : currentTest.scheduled_at
+    };
+    if (duration_minutes) updates.duration_minutes = parseInt(duration_minutes, 10) || currentTest.duration_minutes;
+    if (title && title.trim()) updates.title = title.trim();
+
+    let { data, error } = await supabaseAdmin
+      .from('tests')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error && (error.code === '42703' || error.message?.includes('status'))) {
+      const { status: _, ...fbUpdates } = updates;
+      const { data: fbData, error: fbErr } = await supabaseAdmin
+        .from('tests')
+        .update(fbUpdates)
+        .eq('id', id)
+        .select()
+        .single();
+      if (fbErr) throw fbErr;
+      data = fbData;
+      error = null;
+    }
+
+    if (error) throw error;
+
+    if (resetAttempts === true) {
+      const { error: delSubErr } = await supabaseAdmin
+        .from('submissions')
+        .delete()
+        .eq('test_id', id);
+      if (delSubErr) {
+        console.warn('[REPUBLISH_RESET_SUBMISSIONS_WARN]', delSubErr.message);
+      }
+    }
+
+    res.json({
+      success: true,
+      test: { ...data, category: cleanCategory, status: 'published' },
+      message: resetAttempts
+        ? 'Test rescheduled, republished, and prior student attempts cleared!'
+        : 'Test rescheduled & republished successfully!'
+    });
+  } catch (err) {
+    console.error('[REPUBLISH_TEST_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to reschedule and republish test.' });
+  }
+});
+
 // 7.10c Unpublish test (Revert to draft for further proofreading)
 app.post('/api/admin/tests/:id/unpublish', async (req, res) => {
   try {
