@@ -1292,8 +1292,9 @@ app.delete('/api/admin/students/:id', async (req, res) => {
 // 7.7b Get comprehensive live student and exam analytics (Admin only, bypasses RLS)
 app.get('/api/admin/student-analytics', async (req, res) => {
   try {
-    const { data: profiles, error: pErr } = await supabaseAdmin.from('profiles').select('*');
+    const { data: allProfiles, error: pErr } = await supabaseAdmin.from('profiles').select('*');
     if (pErr) throw pErr;
+    const profiles = (allProfiles || []).filter(p => (p.role || 'student') === 'student');
 
     const { data: tests, error: tErr } = await supabaseAdmin.from('tests').select('*, questions(*)').order('created_at', { ascending: false });
     if (tErr) throw tErr;
@@ -1314,8 +1315,8 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     const rawStudents = (profiles || []).map((p, idx) => {
       const subs = studentSubMap[p.id] || [];
       const rollMatch = p.email?.match(/^([0-9]+)/);
-      const rollNo = rollMatch ? rollMatch[1] : ('IK-' + (1100 + idx));
-      const name = p.full_name || p.email.split('@')[0];
+      const rollNo = p.roll_number || p.user_id || (rollMatch ? rollMatch[1] : ('IK-' + (1100 + idx)));
+      const name = p.full_name || p.email?.split('@')[0] || 'Enrolled Student';
 
       let totalMarksScored = 0;
       let totalMaxMarks = 0;
@@ -1416,8 +1417,9 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         );
       }
 
-      const stream = subs.some(s => testMap[s.test_id]?.category?.toLowerCase().includes('neet')) ? 'NEET' : 'JEE';
-      const classCohort = stream === 'NEET' ? 'Class 11' : (p.email?.includes('12') || subs.some(s => testMap[s.test_id]?.category?.toLowerCase().includes('jee-full')) ? 'Class 12' : 'Class 11');
+      const stream = p.target_exam || (subs.some(s => testMap[s.test_id]?.category?.toLowerCase().includes('neet')) ? 'NEET' : 'JEE');
+      const classCohort = p.class_cohort || (stream === 'NEET' ? 'Class 11' : (p.email?.includes('12') || subs.some(s => testMap[s.test_id]?.category?.toLowerCase().includes('jee-full')) ? 'Class 12' : 'Class 11'));
+      const batchName = p.batch_name || 'General';
 
       return {
         id: p.id,
@@ -1425,6 +1427,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         name,
         email: p.email,
         classCohort,
+        batchName,
         stream,
         testsAttempted: subs.length,
         avgScore,

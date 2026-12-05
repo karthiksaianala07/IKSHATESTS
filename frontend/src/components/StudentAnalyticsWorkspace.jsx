@@ -1,1189 +1,10 @@
-import React, { useState, useMemo, useEffect } from 'react';
+﻿import React, { useState, useMemo, useEffect } from 'react';
 import axios from 'axios';
 import { API_URL } from '../config/api';
 
-// Sample Mock Students Database categorized by Class (Used for Demo & Offline Fallback)
-const MOCK_STUDENTS = [
-  {
-    id: 'std-1',
-    rollNo: 'IK-1101',
-    name: 'Aryan Sharma',
-    email: 'aryan.sharma@example.com',
-    classCohort: 'Class 11',
-    stream: 'JEE',
-    classRank: 1,
-    testsAttempted: 14,
-    avgScore: 248,
-    maxScore: 300,
-    accuracy: 91.2,
-    pacingSec: 46,
-    cutoffClearedRate: '100%',
-    status: 'High Performer',
-    streak: '18 Days',
-    subjects: [
-      { name: 'Physics', score: 86, maxScore: 100, accuracy: 92.4, avgTimePerQ: '1.4m' },
-      { name: 'Chemistry', score: 88, maxScore: 100, accuracy: 94.1, avgTimePerQ: '1.1m' },
-      { name: 'Mathematics', score: 74, maxScore: 100, accuracy: 87.2, avgTimePerQ: '2.1m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Laws of Motion', subject: 'Physics', accuracy: '96%', speed: 'Optimal' },
-        { topic: 'Chemical Bonding', subject: 'Chemistry', accuracy: '94%', speed: 'Fast' },
-        { topic: 'Sequence & Series', subject: 'Mathematics', accuracy: '91%', speed: 'Optimal' }
-      ],
-      careless: [
-        { topic: 'Work, Energy & Power', subject: 'Physics', accuracy: '72%', impact: '-3 pts leak' },
-        { topic: 'Thermodynamics', subject: 'Chemistry', accuracy: '68%', impact: '-2 pts leak' }
-      ],
-      weak: [
-        { topic: 'Rotational Dynamics', subject: 'Physics', accuracy: '45%', status: 'Revision Needed' },
-        { topic: 'Permutations & Combinations', subject: 'Mathematics', accuracy: '52%', status: 'Low Accuracy' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'Class 11 JEE Milestone Mock #5',
-        date: '2026-09-16',
-        score: 260,
-        max: 300,
-        accuracy: '93%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 90, maxScore: 100 },
-          { subject: 'Chemistry', score: 92, maxScore: 100 },
-          { subject: 'Mathematics', score: 78, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'PCM Combined Sprint Test #4',
-        date: '2026-09-08',
-        score: 252,
-        max: 300,
-        accuracy: '91%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 86, maxScore: 100 },
-          { subject: 'Chemistry', score: 90, maxScore: 100 },
-          { subject: 'Mathematics', score: 76, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Class 11 JEE Milestone Mock #4',
-        date: '2026-08-30',
-        score: 244,
-        max: 300,
-        accuracy: '89%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 82, maxScore: 100 },
-          { subject: 'Chemistry', score: 87, maxScore: 100 },
-          { subject: 'Mathematics', score: 75, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Physics & Chem Part Test #2',
-        date: '2026-08-22',
-        score: 236,
-        max: 300,
-        accuracy: '88%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 79, maxScore: 100 },
-          { subject: 'Chemistry', score: 85, maxScore: 100 },
-          { subject: 'Mathematics', score: 72, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Class 11 Comprehensive Drill #3',
-        date: '2026-08-05',
-        score: 228,
-        max: 300,
-        accuracy: '86%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 75, maxScore: 100 },
-          { subject: 'Chemistry', score: 83, maxScore: 100 },
-          { subject: 'Mathematics', score: 70, maxScore: 100 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-2',
-    rollNo: 'IK-1102',
-    name: 'Priya Patel',
-    email: 'priya.patel@example.com',
-    classCohort: 'Class 11',
-    stream: 'NEET',
-    classRank: 2,
-    testsAttempted: 12,
-    avgScore: 615,
-    maxScore: 720,
-    accuracy: 88.5,
-    pacingSec: 42,
-    cutoffClearedRate: '100%',
-    status: 'Top Ranker',
-    streak: '14 Days',
-    subjects: [
-      { name: 'Biology', score: 324, maxScore: 360, accuracy: 93.5, avgTimePerQ: '0.8m' },
-      { name: 'Chemistry', score: 154, maxScore: 180, accuracy: 87.2, avgTimePerQ: '1.2m' },
-      { name: 'Physics', score: 137, maxScore: 180, accuracy: 82.0, avgTimePerQ: '1.6m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Cell Biology & Genetics', subject: 'Biology', accuracy: '98%', speed: 'Fast' },
-        { topic: 'Structure of Atom', subject: 'Chemistry', accuracy: '92%', speed: 'Optimal' }
-      ],
-      careless: [
-        { topic: 'Kinematics', subject: 'Physics', accuracy: '70%', impact: '-4 pts leak' }
-      ],
-      weak: [
-        { topic: 'Plant Physiology', subject: 'Biology', accuracy: '58%', status: 'Revision Needed' },
-        { topic: 'Oscillations & Waves', subject: 'Physics', accuracy: '50%', status: 'Low Accuracy' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'NEET Grand National Mock #4',
-        date: '2026-09-17',
-        score: 636,
-        max: 720,
-        accuracy: '91%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 338, maxScore: 360 },
-          { subject: 'Chemistry', score: 158, maxScore: 180 },
-          { subject: 'Physics', score: 140, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'NEET Class 11 Diagnostic Mock #3',
-        date: '2026-09-10',
-        score: 622,
-        max: 720,
-        accuracy: '89%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 330, maxScore: 360 },
-          { subject: 'Chemistry', score: 154, maxScore: 180 },
-          { subject: 'Physics', score: 138, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'PCB Combined Speed Drill #2',
-        date: '2026-09-02',
-        score: 608,
-        max: 720,
-        accuracy: '88%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 322, maxScore: 360 },
-          { subject: 'Chemistry', score: 150, maxScore: 180 },
-          { subject: 'Physics', score: 136, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'Biology Full Botany Sprint',
-        date: '2026-08-25',
-        score: 594,
-        max: 720,
-        accuracy: '86%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 318, maxScore: 360 },
-          { subject: 'Chemistry', score: 146, maxScore: 180 },
-          { subject: 'Physics', score: 130, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'NEET Early Diagnostic Part 1',
-        date: '2026-08-08',
-        score: 580,
-        max: 720,
-        accuracy: '84%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 310, maxScore: 360 },
-          { subject: 'Chemistry', score: 142, maxScore: 180 },
-          { subject: 'Physics', score: 128, maxScore: 180 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-3',
-    rollNo: 'IK-1103',
-    name: 'Rohan Desai',
-    email: 'rohan.desai@example.com',
-    classCohort: 'Class 11',
-    stream: 'JEE',
-    classRank: 8,
-    testsAttempted: 9,
-    avgScore: 168,
-    maxScore: 300,
-    accuracy: 72.4,
-    pacingSec: 58,
-    cutoffClearedRate: '78%',
-    status: 'On Track',
-    streak: '6 Days',
-    subjects: [
-      { name: 'Physics', score: 58, maxScore: 100, accuracy: 74.0, avgTimePerQ: '1.9m' },
-      { name: 'Chemistry', score: 66, maxScore: 100, accuracy: 78.5, avgTimePerQ: '1.5m' },
-      { name: 'Mathematics', score: 44, maxScore: 100, accuracy: 64.0, avgTimePerQ: '2.5m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Periodic Classification', subject: 'Chemistry', accuracy: '88%', speed: 'Fast' }
-      ],
-      careless: [
-        { topic: 'Newtonian Dynamics', subject: 'Physics', accuracy: '62%', impact: '-6 pts leak' }
-      ],
-      weak: [
-        { topic: 'Trigonometric Functions', subject: 'Mathematics', accuracy: '38%', status: 'Needs Intervention' },
-        { topic: 'Kinetic Theory', subject: 'Physics', accuracy: '42%', status: 'Low Accuracy' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'Class 11 JEE Milestone Mock #5',
-        date: '2026-09-16',
-        score: 184,
-        max: 300,
-        accuracy: '76%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 64, maxScore: 100 },
-          { subject: 'Chemistry', score: 72, maxScore: 100 },
-          { subject: 'Mathematics', score: 48, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'PCM Combined Sprint Test #4',
-        date: '2026-09-08',
-        score: 174,
-        max: 300,
-        accuracy: '73%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 60, maxScore: 100 },
-          { subject: 'Chemistry', score: 68, maxScore: 100 },
-          { subject: 'Mathematics', score: 46, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Class 11 JEE Milestone Mock #4',
-        date: '2026-08-30',
-        score: 165,
-        max: 300,
-        accuracy: '71%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 56, maxScore: 100 },
-          { subject: 'Chemistry', score: 65, maxScore: 100 },
-          { subject: 'Mathematics', score: 44, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Physics & Chem Part Test #2',
-        date: '2026-08-22',
-        score: 158,
-        max: 300,
-        accuracy: '69%',
-        cutoffCleared: false,
-        status: 'Below Cutoff',
-        subjectScores: [
-          { subject: 'Physics', score: 54, maxScore: 100 },
-          { subject: 'Chemistry', score: 62, maxScore: 100 },
-          { subject: 'Mathematics', score: 42, maxScore: 100 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-7',
-    rollNo: 'IK-1105',
-    name: 'Kavya Nair',
-    email: 'kavya.nair@example.com',
-    classCohort: 'Class 11',
-    stream: 'JEE',
-    classRank: 3,
-    testsAttempted: 11,
-    avgScore: 232,
-    maxScore: 300,
-    accuracy: 86.4,
-    pacingSec: 47,
-    cutoffClearedRate: '100%',
-    status: 'Rising Star',
-    streak: '12 Days',
-    subjects: [
-      { name: 'Physics', score: 82, maxScore: 100, accuracy: 89.0, avgTimePerQ: '1.5m' },
-      { name: 'Chemistry', score: 84, maxScore: 100, accuracy: 91.5, avgTimePerQ: '1.2m' },
-      { name: 'Mathematics', score: 66, maxScore: 100, accuracy: 78.8, avgTimePerQ: '2.2m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Vectors & Kinematics', subject: 'Physics', accuracy: '94%', speed: 'Optimal' },
-        { topic: 'Gaseous State', subject: 'Chemistry', accuracy: '90%', speed: 'Fast' }
-      ],
-      careless: [
-        { topic: 'Quadratic Equations', subject: 'Mathematics', accuracy: '72%', impact: '-4 pts leak' }
-      ],
-      weak: [
-        { topic: 'Circular Motion', subject: 'Physics', accuracy: '54%', status: 'Practice Needed' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'Class 11 JEE Milestone Mock #5',
-        date: '2026-09-16',
-        score: 242,
-        max: 300,
-        accuracy: '88%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 84, maxScore: 100 },
-          { subject: 'Chemistry', score: 88, maxScore: 100 },
-          { subject: 'Mathematics', score: 70, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'PCM Combined Sprint Test #4',
-        date: '2026-09-08',
-        score: 236,
-        max: 300,
-        accuracy: '87%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 82, maxScore: 100 },
-          { subject: 'Chemistry', score: 85, maxScore: 100 },
-          { subject: 'Mathematics', score: 69, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Class 11 JEE Milestone Mock #4',
-        date: '2026-08-30',
-        score: 228,
-        max: 300,
-        accuracy: '85%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 80, maxScore: 100 },
-          { subject: 'Chemistry', score: 82, maxScore: 100 },
-          { subject: 'Mathematics', score: 66, maxScore: 100 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-8',
-    rollNo: 'IK-1104',
-    name: 'Aditya Verma',
-    email: 'aditya.verma@example.com',
-    classCohort: 'Class 11',
-    stream: 'NEET',
-    classRank: 5,
-    testsAttempted: 10,
-    avgScore: 562,
-    maxScore: 720,
-    accuracy: 82.0,
-    pacingSec: 49,
-    cutoffClearedRate: '90%',
-    status: 'Active Performer',
-    streak: '8 Days',
-    subjects: [
-      { name: 'Biology', score: 298, maxScore: 360, accuracy: 88.0, avgTimePerQ: '0.9m' },
-      { name: 'Chemistry', score: 142, maxScore: 180, accuracy: 80.5, avgTimePerQ: '1.4m' },
-      { name: 'Physics', score: 122, maxScore: 180, accuracy: 76.0, avgTimePerQ: '1.8m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Biological Classification', subject: 'Biology', accuracy: '92%', speed: 'Fast' }
-      ],
-      careless: [
-        { topic: 'Chemical Bonding', subject: 'Chemistry', accuracy: '68%', impact: '-5 pts leak' }
-      ],
-      weak: [
-        { topic: 'Units and Measurements', subject: 'Physics', accuracy: '52%', status: 'Review Needed' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'NEET Grand National Mock #4',
-        date: '2026-09-17',
-        score: 580,
-        max: 720,
-        accuracy: '84%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 310, maxScore: 360 },
-          { subject: 'Chemistry', score: 145, maxScore: 180 },
-          { subject: 'Physics', score: 125, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'NEET Class 11 Diagnostic Mock #3',
-        date: '2026-09-10',
-        score: 565,
-        max: 720,
-        accuracy: '82%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 300, maxScore: 360 },
-          { subject: 'Chemistry', score: 142, maxScore: 180 },
-          { subject: 'Physics', score: 123, maxScore: 180 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-4',
-    rollNo: '128003120',
-    name: 'Tanvi Kulkarni',
-    email: 'tanvi.128003@example.com',
-    classCohort: 'Class 12',
-    stream: 'JEE',
-    classRank: 1,
-    testsAttempted: 22,
-    avgScore: 262,
-    maxScore: 300,
-    accuracy: 94.0,
-    pacingSec: 41,
-    cutoffClearedRate: '100%',
-    status: 'Top Ranker',
-    streak: '32 Days',
-    subjects: [
-      { name: 'Physics', score: 92, maxScore: 100, accuracy: 95.0, avgTimePerQ: '1.3m' },
-      { name: 'Chemistry', score: 91, maxScore: 100, accuracy: 96.2, avgTimePerQ: '1.0m' },
-      { name: 'Mathematics', score: 79, maxScore: 100, accuracy: 90.8, avgTimePerQ: '1.9m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Electrostatics', subject: 'Physics', accuracy: '98%', speed: 'Fast' },
-        { topic: 'Current Electricity', subject: 'Physics', accuracy: '96%', speed: 'Optimal' },
-        { topic: 'Coordination Compounds', subject: 'Chemistry', accuracy: '97%', speed: 'Fast' },
-        { topic: 'Matrices & Determinants', subject: 'Mathematics', accuracy: '94%', speed: 'Optimal' }
-      ],
-      careless: [
-        { topic: 'Definite Integrals', subject: 'Mathematics', accuracy: '78%', impact: '-2 pts leak' }
-      ],
-      weak: [
-        { topic: 'Wave Optics', subject: 'Physics', accuracy: '62%', status: 'Review Formulas' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'JEE Main Ultimate Full Mock #2',
-        date: '2026-09-16',
-        score: 278,
-        max: 300,
-        accuracy: '96%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 96, maxScore: 100 },
-          { subject: 'Chemistry', score: 95, maxScore: 100 },
-          { subject: 'Mathematics', score: 87, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'JEE Main Ultimate Full Mock #1',
-        date: '2026-09-09',
-        score: 268,
-        max: 300,
-        accuracy: '95%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 94, maxScore: 100 },
-          { subject: 'Chemistry', score: 92, maxScore: 100 },
-          { subject: 'Mathematics', score: 82, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'JEE Advanced Paper 1 Mock',
-        date: '2026-09-01',
-        score: 262,
-        max: 300,
-        accuracy: '93%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 91, maxScore: 100 },
-          { subject: 'Chemistry', score: 90, maxScore: 100 },
-          { subject: 'Mathematics', score: 81, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Class 12 Physics & Maths Sprint',
-        date: '2026-08-24',
-        score: 254,
-        max: 300,
-        accuracy: '91%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 89, maxScore: 100 },
-          { subject: 'Chemistry', score: 87, maxScore: 100 },
-          { subject: 'Mathematics', score: 78, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Class 12 Diagnostic Part Test #1',
-        date: '2026-08-10',
-        score: 246,
-        max: 300,
-        accuracy: '90%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 86, maxScore: 100 },
-          { subject: 'Chemistry', score: 85, maxScore: 100 },
-          { subject: 'Mathematics', score: 75, maxScore: 100 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-5',
-    rollNo: 'IK-1205',
-    name: 'Ananya Iyer',
-    email: 'ananya.iyer@example.com',
-    classCohort: 'Class 12',
-    stream: 'JEE',
-    classRank: 5,
-    testsAttempted: 18,
-    avgScore: 215,
-    maxScore: 300,
-    accuracy: 82.5,
-    pacingSec: 49,
-    cutoffClearedRate: '94%',
-    status: 'High Performer',
-    streak: '15 Days',
-    subjects: [
-      { name: 'Physics', score: 72, maxScore: 100, accuracy: 83.0, avgTimePerQ: '1.7m' },
-      { name: 'Chemistry', score: 81, maxScore: 100, accuracy: 89.0, avgTimePerQ: '1.2m' },
-      { name: 'Mathematics', score: 62, maxScore: 100, accuracy: 75.5, avgTimePerQ: '2.3m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Solutions & Colligative', subject: 'Chemistry', accuracy: '92%', speed: 'Fast' }
-      ],
-      careless: [
-        { topic: 'Magnetism & Matter', subject: 'Physics', accuracy: '65%', impact: '-4 pts leak' }
-      ],
-      weak: [
-        { topic: 'Differential Equations', subject: 'Mathematics', accuracy: '48%', status: 'Review Needed' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'JEE Main Ultimate Full Mock #2',
-        date: '2026-09-16',
-        score: 226,
-        max: 300,
-        accuracy: '85%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 76, maxScore: 100 },
-          { subject: 'Chemistry', score: 85, maxScore: 100 },
-          { subject: 'Mathematics', score: 65, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'JEE Main Ultimate Full Mock #1',
-        date: '2026-09-09',
-        score: 218,
-        max: 300,
-        accuracy: '84%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 74, maxScore: 100 },
-          { subject: 'Chemistry', score: 82, maxScore: 100 },
-          { subject: 'Mathematics', score: 62, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Class 12 Physics & Maths Sprint',
-        date: '2026-08-24',
-        score: 210,
-        max: 300,
-        accuracy: '81%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 70, maxScore: 100 },
-          { subject: 'Chemistry', score: 80, maxScore: 100 },
-          { subject: 'Mathematics', score: 60, maxScore: 100 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-9',
-    rollNo: 'IK-1208',
-    name: 'Siddharth Rao',
-    email: 'siddharth.rao@example.com',
-    classCohort: 'Class 12',
-    stream: 'JEE',
-    classRank: 2,
-    testsAttempted: 19,
-    avgScore: 248,
-    maxScore: 300,
-    accuracy: 90.5,
-    pacingSec: 43,
-    cutoffClearedRate: '100%',
-    status: 'Speed Specialist',
-    streak: '24 Days',
-    subjects: [
-      { name: 'Physics', score: 88, maxScore: 100, accuracy: 93.0, avgTimePerQ: '1.2m' },
-      { name: 'Chemistry', score: 86, maxScore: 100, accuracy: 92.0, avgTimePerQ: '1.1m' },
-      { name: 'Mathematics', score: 74, maxScore: 100, accuracy: 86.5, avgTimePerQ: '1.8m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Ray Optics', subject: 'Physics', accuracy: '96%', speed: 'Fast' },
-        { topic: 'Probability', subject: 'Mathematics', accuracy: '92%', speed: 'Optimal' }
-      ],
-      careless: [
-        { topic: 'Aldehydes & Ketones', subject: 'Chemistry', accuracy: '70%', impact: '-3 pts leak' }
-      ],
-      weak: [
-        { topic: 'Vector 3D', subject: 'Mathematics', accuracy: '56%', status: 'Practice Needed' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'JEE Main Ultimate Full Mock #2',
-        date: '2026-09-16',
-        score: 256,
-        max: 300,
-        accuracy: '92%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 92, maxScore: 100 },
-          { subject: 'Chemistry', score: 88, maxScore: 100 },
-          { subject: 'Mathematics', score: 76, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'JEE Main Ultimate Full Mock #1',
-        date: '2026-09-09',
-        score: 248,
-        max: 300,
-        accuracy: '90%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 89, maxScore: 100 },
-          { subject: 'Chemistry', score: 86, maxScore: 100 },
-          { subject: 'Mathematics', score: 73, maxScore: 100 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-10',
-    rollNo: 'IK-1202',
-    name: 'Meera Sundaram',
-    email: 'meera.sundaram@example.com',
-    classCohort: 'Class 12',
-    stream: 'NEET',
-    classRank: 1,
-    testsAttempted: 24,
-    avgScore: 668,
-    maxScore: 720,
-    accuracy: 94.5,
-    pacingSec: 39,
-    cutoffClearedRate: '100%',
-    status: 'Top Ranker',
-    streak: '38 Days',
-    subjects: [
-      { name: 'Biology', score: 348, maxScore: 360, accuracy: 97.0, avgTimePerQ: '0.7m' },
-      { name: 'Chemistry', score: 168, maxScore: 180, accuracy: 93.5, avgTimePerQ: '1.1m' },
-      { name: 'Physics', score: 152, maxScore: 180, accuracy: 91.0, avgTimePerQ: '1.4m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Human Physiology', subject: 'Biology', accuracy: '99%', speed: 'Fast' },
-        { topic: 'Biomolecules & Polymers', subject: 'Chemistry', accuracy: '96%', speed: 'Fast' },
-        { topic: 'Semiconductor Electronics', subject: 'Physics', accuracy: '94%', speed: 'Optimal' }
-      ],
-      careless: [
-        { topic: 'Optics & Wave Motion', subject: 'Physics', accuracy: '78%', impact: '-4 pts leak' }
-      ],
-      weak: [
-        { topic: 'Coordination Compounds', subject: 'Chemistry', accuracy: '66%', status: 'Review Needed' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'NEET Grand National Mock #4',
-        date: '2026-09-17',
-        score: 680,
-        max: 720,
-        accuracy: '96%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 352, maxScore: 360 },
-          { subject: 'Chemistry', score: 172, maxScore: 180 },
-          { subject: 'Physics', score: 156, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'NEET Class 12 All-India Mock #2',
-        date: '2026-09-08',
-        score: 668,
-        max: 720,
-        accuracy: '94%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 348, maxScore: 360 },
-          { subject: 'Chemistry', score: 168, maxScore: 180 },
-          { subject: 'Physics', score: 152, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'PCB Full Length Grand Test #1',
-        date: '2026-08-26',
-        score: 656,
-        max: 720,
-        accuracy: '93%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 344, maxScore: 360 },
-          { subject: 'Chemistry', score: 164, maxScore: 180 },
-          { subject: 'Physics', score: 148, maxScore: 180 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-6',
-    rollNo: 'IK-1301',
-    name: 'Vikram Singh',
-    email: 'vikram.singh@example.com',
-    classCohort: 'Dropper / Repeaters',
-    stream: 'JEE',
-    classRank: 1,
-    testsAttempted: 28,
-    avgScore: 242,
-    maxScore: 300,
-    accuracy: 88.0,
-    pacingSec: 44,
-    cutoffClearedRate: '100%',
-    status: 'High Performer',
-    streak: '40 Days',
-    subjects: [
-      { name: 'Physics', score: 82, maxScore: 100, accuracy: 89.0, avgTimePerQ: '1.5m' },
-      { name: 'Chemistry', score: 88, maxScore: 100, accuracy: 92.0, avgTimePerQ: '1.1m' },
-      { name: 'Mathematics', score: 72, maxScore: 100, accuracy: 83.0, avgTimePerQ: '2.0m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Modern Physics', subject: 'Physics', accuracy: '95%', speed: 'Optimal' },
-        { topic: 'Organic Reaction Mechanisms', subject: 'Chemistry', accuracy: '93%', speed: 'Fast' }
-      ],
-      careless: [
-        { topic: 'Integration Techniques', subject: 'Mathematics', accuracy: '69%', impact: '-3 pts leak' }
-      ],
-      weak: [
-        { topic: 'Optics Instruments', subject: 'Physics', accuracy: '54%', status: 'Review Needed' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'JEE Main Ultimate Full Mock #2',
-        date: '2026-09-16',
-        score: 250,
-        max: 300,
-        accuracy: '90%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 85, maxScore: 100 },
-          { subject: 'Chemistry', score: 89, maxScore: 100 },
-          { subject: 'Mathematics', score: 76, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'JEE Main Ultimate Full Mock #1',
-        date: '2026-09-09',
-        score: 242,
-        max: 300,
-        accuracy: '88%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 82, maxScore: 100 },
-          { subject: 'Chemistry', score: 88, maxScore: 100 },
-          { subject: 'Mathematics', score: 72, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Dropper Booster All India Test',
-        date: '2026-08-28',
-        score: 234,
-        max: 300,
-        accuracy: '86%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 78, maxScore: 100 },
-          { subject: 'Chemistry', score: 84, maxScore: 100 },
-          { subject: 'Mathematics', score: 72, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Physics & Chemistry Intensive Drill',
-        date: '2026-08-12',
-        score: 224,
-        max: 300,
-        accuracy: '84%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 75, maxScore: 100 },
-          { subject: 'Chemistry', score: 81, maxScore: 100 },
-          { subject: 'Mathematics', score: 68, maxScore: 100 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-12',
-    rollNo: 'IK-1302',
-    name: 'Sneha Reddy',
-    email: 'sneha.reddy@example.com',
-    classCohort: 'Dropper / Repeaters',
-    stream: 'NEET',
-    classRank: 2,
-    testsAttempted: 26,
-    avgScore: 648,
-    maxScore: 720,
-    accuracy: 92.5,
-    pacingSec: 41,
-    cutoffClearedRate: '100%',
-    status: 'Top Ranker',
-    streak: '35 Days',
-    subjects: [
-      { name: 'Biology', score: 342, maxScore: 360, accuracy: 95.5, avgTimePerQ: '0.8m' },
-      { name: 'Chemistry', score: 162, maxScore: 180, accuracy: 91.0, avgTimePerQ: '1.2m' },
-      { name: 'Physics', score: 144, maxScore: 180, accuracy: 88.0, avgTimePerQ: '1.5m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Genetics & Evolution', subject: 'Biology', accuracy: '97%', speed: 'Fast' },
-        { topic: 'Equilibrium & Thermodynamics', subject: 'Chemistry', accuracy: '94%', speed: 'Optimal' }
-      ],
-      careless: [
-        { topic: 'Current Electricity', subject: 'Physics', accuracy: '74%', impact: '-3 pts leak' }
-      ],
-      weak: [
-        { topic: 'Magnetism in Matter', subject: 'Physics', accuracy: '58%', status: 'Revision Needed' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'NEET Grand National Mock #4',
-        date: '2026-09-17',
-        score: 660,
-        max: 720,
-        accuracy: '94%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 348, maxScore: 360 },
-          { subject: 'Chemistry', score: 166, maxScore: 180 },
-          { subject: 'Physics', score: 146, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'NEET Dropper Special Grand Mock #2',
-        date: '2026-09-07',
-        score: 648,
-        max: 720,
-        accuracy: '92%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 342, maxScore: 360 },
-          { subject: 'Chemistry', score: 162, maxScore: 180 },
-          { subject: 'Physics', score: 144, maxScore: 180 }
-        ]
-      },
-      {
-        title: 'NEET Repeater Full Sprint #1',
-        date: '2026-08-25',
-        score: 636,
-        max: 720,
-        accuracy: '91%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Biology', score: 336, maxScore: 360 },
-          { subject: 'Chemistry', score: 158, maxScore: 180 },
-          { subject: 'Physics', score: 142, maxScore: 180 }
-        ]
-      }
-    ]
-  },
-  {
-    id: 'std-13',
-    rollNo: 'IK-1305',
-    name: 'Abhishek Joshi',
-    email: 'abhishek.joshi@example.com',
-    classCohort: 'Dropper / Repeaters',
-    stream: 'JEE',
-    classRank: 3,
-    testsAttempted: 21,
-    avgScore: 228,
-    maxScore: 300,
-    accuracy: 84.5,
-    pacingSec: 46,
-    cutoffClearedRate: '95%',
-    status: 'High Improver',
-    streak: '22 Days',
-    subjects: [
-      { name: 'Physics', score: 78, maxScore: 100, accuracy: 86.0, avgTimePerQ: '1.6m' },
-      { name: 'Chemistry', score: 82, maxScore: 100, accuracy: 88.5, avgTimePerQ: '1.2m' },
-      { name: 'Mathematics', score: 68, maxScore: 100, accuracy: 79.0, avgTimePerQ: '2.1m' }
-    ],
-    topicDiagnostics: {
-      strong: [
-        { topic: 'Thermodynamics', subject: 'Physics', accuracy: '92%', speed: 'Optimal' },
-        { topic: 'Hydrocarbons', subject: 'Chemistry', accuracy: '90%', speed: 'Fast' }
-      ],
-      careless: [
-        { topic: 'Complex Numbers', subject: 'Mathematics', accuracy: '66%', impact: '-4 pts leak' }
-      ],
-      weak: [
-        { topic: 'Electromagnetic Induction', subject: 'Physics', accuracy: '52%', status: 'Needs Practice' }
-      ]
-    },
-    testHistory: [
-      {
-        title: 'JEE Main Ultimate Full Mock #2',
-        date: '2026-09-16',
-        score: 236,
-        max: 300,
-        accuracy: '87%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 80, maxScore: 100 },
-          { subject: 'Chemistry', score: 85, maxScore: 100 },
-          { subject: 'Mathematics', score: 71, maxScore: 100 }
-        ]
-      },
-      {
-        title: 'Dropper Booster All India Test',
-        date: '2026-08-28',
-        score: 220,
-        max: 300,
-        accuracy: '82%',
-        cutoffCleared: true,
-        status: 'Cleared',
-        subjectScores: [
-          { subject: 'Physics', score: 75, maxScore: 100 },
-          { subject: 'Chemistry', score: 80, maxScore: 100 },
-          { subject: 'Mathematics', score: 65, maxScore: 100 }
-        ]
-      }
-    ]
-  }
-];
-
-// Sample Mock Exams Database
-const MOCK_EXAMS = [
-  {
-    id: 'exam-1',
-    title: 'JEE Main Ultimate Full Mock #1',
-    category: 'JEE',
-    duration_minutes: 180,
-    maxScore: 300,
-    cutoff: 92,
-    date: '2026-08-15',
-    totalSubmissions: 48,
-    highestScore: 288,
-    avgScore: 196,
-    medianScore: 192,
-    cutoffClearanceRate: '87.5%',
-    scoreDistribution: [
-      { range: '< 90 (Below Cutoff)', count: 6, color: 'bg-rose-500/40' },
-      { range: '90 - 150', count: 12, color: 'bg-amber-500/40' },
-      { range: '151 - 200', count: 15, color: 'bg-primary/50' },
-      { range: '201 - 250', count: 11, color: 'bg-cyan-500/60' },
-      { range: '251 - 300 (Top Tier)', count: 4, color: 'bg-emerald-500/60' }
-    ],
-    subjectBreakdown: [
-      { name: 'Physics', avgScore: 68, max: 100, accuracy: 76.5 },
-      { name: 'Chemistry', avgScore: 74, max: 100, accuracy: 82.0 },
-      { name: 'Mathematics', avgScore: 54, max: 100, accuracy: 64.2 }
-    ],
-    attendees: [
-      {
-        id: 'std-4',
-        rollNo: '128003120',
-        name: 'Tanvi Kulkarni',
-        email: 'tanvi.128003@example.com',
-        score: 268,
-        accuracy: 95,
-        timeTaken: '162m',
-        rank: 1,
-        percentile: '99.8 %ile',
-        proctorStatus: 'CLEARED',
-        timeWastage: '6m 20s',
-        subjects: [
-          { name: 'Physics', score: 94, max: 100, correct: 24, wrong: 1, skipped: 0 },
-          { name: 'Chemistry', score: 96, max: 100, correct: 24, wrong: 1, skipped: 0 },
-          { name: 'Mathematics', score: 78, max: 100, correct: 20, wrong: 3, skipped: 2 }
-        ],
-        questionMatrix: Array.from({ length: 30 }, (_, i) => ({
-          qNum: i + 1,
-          status: i === 6 || i === 18 ? 'wrong' : (i === 24 || i === 28 ? 'skipped' : 'correct'),
-          studentTime: i % 2 === 0 ? '1m 15s' : '1m 40s',
-          topperTime: '1m 20s',
-          subject: ['Physics', 'Chemistry', 'Mathematics'][i % 3],
-          topic: ['Electrostatics', 'Chemical Bonding', 'Definite Integrals'][i % 3]
-        }))
-      },
-      {
-        id: 'std-6',
-        rollNo: 'IK-1301',
-        name: 'Vikram Singh',
-        email: 'vikram.singh@example.com',
-        score: 242,
-        accuracy: 88,
-        timeTaken: '174m',
-        rank: 2,
-        percentile: '98.5 %ile',
-        proctorStatus: 'CLEARED',
-        timeWastage: '14m 10s',
-        subjects: [
-          { name: 'Physics', score: 82, max: 100, correct: 21, wrong: 3, skipped: 1 },
-          { name: 'Chemistry', score: 88, max: 100, correct: 22, wrong: 2, skipped: 1 },
-          { name: 'Mathematics', score: 72, max: 100, correct: 19, wrong: 4, skipped: 2 }
-        ],
-        questionMatrix: Array.from({ length: 30 }, (_, i) => ({
-          qNum: i + 1,
-          status: i % 5 === 0 ? 'wrong' : (i % 7 === 0 ? 'skipped' : 'correct'),
-          studentTime: '1m 35s',
-          topperTime: '1m 20s',
-          subject: ['Physics', 'Chemistry', 'Mathematics'][i % 3],
-          topic: ['Modern Physics', 'Equilibrium', 'Matrices'][i % 3]
-        }))
-      },
-      {
-        id: 'std-5',
-        rollNo: 'IK-1205',
-        name: 'Ananya Iyer',
-        email: 'ananya.iyer@example.com',
-        score: 218,
-        accuracy: 84,
-        timeTaken: '178m',
-        rank: 3,
-        percentile: '95.2 %ile',
-        proctorStatus: 'CLEARED',
-        timeWastage: '18m 40s',
-        subjects: [
-          { name: 'Physics', score: 74, max: 100, correct: 19, wrong: 4, skipped: 2 },
-          { name: 'Chemistry', score: 82, max: 100, correct: 21, wrong: 3, skipped: 1 },
-          { name: 'Mathematics', score: 62, max: 100, correct: 17, wrong: 6, skipped: 2 }
-        ],
-        questionMatrix: Array.from({ length: 30 }, (_, i) => ({
-          qNum: i + 1,
-          status: i % 4 === 0 ? 'wrong' : (i % 6 === 0 ? 'skipped' : 'correct'),
-          studentTime: '1m 50s',
-          topperTime: '1m 20s',
-          subject: ['Physics', 'Chemistry', 'Mathematics'][i % 3],
-          topic: ['Current Electricity', 'Solutions', 'Differential Equations'][i % 3]
-        }))
-      }
-    ]
-  },
-  {
-    id: 'exam-2',
-    title: 'NEET Practice Drill #3',
-    category: 'NEET',
-    duration_minutes: 200,
-    maxScore: 720,
-    cutoff: 137,
-    date: '2026-08-12',
-    totalSubmissions: 34,
-    highestScore: 685,
-    avgScore: 540,
-    medianScore: 535,
-    cutoffClearanceRate: '94.1%',
-    scoreDistribution: [
-      { range: '< 200 (Below Benchmark)', count: 2, color: 'bg-rose-500/40' },
-      { range: '200 - 450', count: 7, color: 'bg-amber-500/40' },
-      { range: '451 - 580', count: 14, color: 'bg-primary/50' },
-      { range: '581 - 650', count: 8, color: 'bg-cyan-500/60' },
-      { range: '651 - 720 (Top Ranks)', count: 3, color: 'bg-emerald-500/60' }
-    ],
-    subjectBreakdown: [
-      { name: 'Biology', avgScore: 295, max: 360, accuracy: 86.4 },
-      { name: 'Chemistry', avgScore: 134, max: 180, accuracy: 78.5 },
-      { name: 'Physics', avgScore: 111, max: 180, accuracy: 69.2 }
-    ],
-    attendees: [
-      {
-        id: 'std-2',
-        rollNo: 'IK-1102',
-        name: 'Priya Patel',
-        email: 'priya.patel@example.com',
-        score: 628,
-        accuracy: 89,
-        timeTaken: '185m',
-        rank: 1,
-        percentile: '98.9 %ile',
-        proctorStatus: 'CLEARED',
-        timeWastage: '12m 30s',
-        subjects: [
-          { name: 'Biology', score: 334, max: 360, correct: 84, wrong: 5, skipped: 1 },
-          { name: 'Chemistry', score: 156, max: 180, correct: 40, wrong: 4, skipped: 1 },
-          { name: 'Physics', score: 138, max: 180, correct: 36, wrong: 6, skipped: 3 }
-        ],
-        questionMatrix: Array.from({ length: 30 }, (_, i) => ({
-          qNum: i + 1,
-          status: i % 7 === 0 ? 'wrong' : (i % 9 === 0 ? 'skipped' : 'correct'),
-          studentTime: '1m 10s',
-          topperTime: '1m 05s',
-          subject: ['Biology', 'Chemistry', 'Physics'][i % 3],
-          topic: ['Cell Biology', 'Chemical Bonding', 'Kinematics'][i % 3]
-        }))
-      }
-    ]
-  }
-];
-
-// ─────────────────────────────────────────────────────────────────
-// ── COMPONENT: Student Subject Marks Progression Line Graph ─────
-// ─────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// â”€â”€ COMPONENT: Student Subject Marks Progression Line Graph â”€â”€â”€â”€â”€
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const SUBJECT_THEME = {
   Physics: {
     stroke: '#38bdf8', // sky-400
@@ -1672,7 +493,7 @@ function StudentSubjectMarksLineGraph({ student }) {
                       fontSize="9"
                       fontWeight="bold"
                     >
-                      {exam.title.length > 14 ? exam.title.slice(0, 12) + '…' : exam.title}
+                      {exam.title.length > 14 ? exam.title.slice(0, 12) + 'â€¦' : exam.title}
                     </text>
 
                     {/* Transparent hover capture zone */}
@@ -1873,16 +694,17 @@ function StudentSubjectMarksLineGraph({ student }) {
 }
 
 export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
-  // ── Primary Category: 'class' or 'exam' ──
+  // â”€â”€ Primary Category: 'class' or 'exam' â”€â”€
   const [primaryCategory, setPrimaryCategory] = useState('class');
 
-  // ── Category 1: Class State ──
+  // â”€â”€ Category 1: Class & Batch State â”€â”€
   const [selectedClass, setSelectedClass] = useState('All Classes'); // 'Class 11', 'Class 12', 'Dropper / Repeaters', 'All Classes'
+  const [selectedBatch, setSelectedBatch] = useState('All Batches');
   const [classViewMode, setClassViewMode] = useState('individual'); // 'individual' | 'cohort'
   const [classStudentSearch, setClassStudentSearch] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState('');
 
-  // ── Category 2: Exam State ──
+  // â”€â”€ Category 2: Exam State â”€â”€
   const [selectedExamId, setSelectedExamId] = useState('');
   const [examViewMode, setExamViewMode] = useState('individual'); // 'individual' | 'overview'
   const [examStudentSearch, setExamStudentSearch] = useState('');
@@ -1891,7 +713,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
   // Selected question in individual exam matrix
   const [inspectedQuestion, setInspectedQuestion] = useState(null);
 
-  // ── Live Database Analytics State ──
+  // â”€â”€ Live Database Analytics State â”€â”€
   const [liveStudents, setLiveStudents] = useState([]);
   const [liveExams, setLiveExams] = useState([]);
   const [isLoadingLive, setIsLoadingLive] = useState(true);
@@ -1928,40 +750,45 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
     fetchLiveAnalytics();
   }, []);
 
-  // ── Resolve All Students: Merges Live DB accounts with rich demo students for comprehensive evaluation ──
+  // â”€â”€ Resolve All Students: Live DB accounts only (no dummy profiles) â”€â”€
   const allStudents = useMemo(() => {
-    const liveList = liveStudents || [];
-    const liveIds = new Set(liveList.map(s => s.id));
-    const demoList = MOCK_STUDENTS.filter(m => !liveIds.has(m.id));
-    return [...liveList, ...demoList];
+    return liveStudents || [];
   }, [liveStudents]);
 
-  // ── Resolve All Exams: Merges Live DB tests with rich demo exams ──
+  // â”€â”€ Resolve All Exams: Live DB tests only (no dummy exams) â”€â”€
   const allExams = useMemo(() => {
-    const liveList = liveExams || [];
-    const liveIds = new Set(liveList.map(e => e.id));
-    const demoList = MOCK_EXAMS.filter(m => !liveIds.has(m.id));
-    return [...liveList, ...demoList];
+    return liveExams || [];
   }, [liveExams]);
 
   // Active Exam Object
   const currentExam = useMemo(() => {
     const found = allExams.find(e => e.id === selectedExamId);
-    return found || allExams[0];
+    return found || allExams[0] || null;
   }, [allExams, selectedExamId]);
 
-  // Filtered Students for selected Class
-  const classStudents = useMemo(() => {
-    if (selectedClass === 'All Classes') return allStudents;
-    const filtered = allStudents.filter(s => s.classCohort === selectedClass);
-    return filtered.length > 0 ? filtered : allStudents;
+  // Available Batches for the selected Class
+  const availableBatches = useMemo(() => {
+    const base = selectedClass === 'All Classes'
+      ? allStudents
+      : allStudents.filter(s => s.classCohort === selectedClass);
+    const batches = Array.from(new Set(base.map(s => s.batchName || 'General').filter(Boolean))).sort();
+    return ['All Batches', ...batches];
   }, [selectedClass, allStudents]);
+
+  // Filtered Students for selected Class AND Batch
+  const classStudents = useMemo(() => {
+    return allStudents.filter(s => {
+      const classOk = selectedClass === 'All Classes' || s.classCohort === selectedClass;
+      const batchOk = selectedBatch === 'All Batches' || (s.batchName || 'General') === selectedBatch;
+      return classOk && batchOk;
+    });
+  }, [selectedClass, selectedBatch, allStudents]);
 
   // Active Individual Student for Class Category
   const currentClassStudent = useMemo(() => {
     const found = classStudents.find(s => s.id === selectedStudentId);
-    return found || classStudents[0] || allStudents[0] || MOCK_STUDENTS[0];
-  }, [classStudents, selectedStudentId, allStudents]);
+    return found || classStudents[0] || null;
+  }, [classStudents, selectedStudentId]);
 
   // Filtered Attendees for Exam Category
   const examAttendees = useMemo(() => {
@@ -1995,7 +822,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       
-      {/* ── 1. Top Bar & Primary Category Selector ── */}
+      {/* â”€â”€ 1. Top Bar & Primary Category Selector â”€â”€ */}
       <div className="bg-[#060913]/60 border border-slate-900/60 p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
         <div>
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
@@ -2005,7 +832,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             {liveDataActive ? (
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-800/50 text-emerald-400 text-[10px] font-mono font-bold flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                Live Database Active ({allStudents.length} Students • {allExams.length} Exams)
+                Live Database Active ({allStudents.length} Students â€¢ {allExams.length} Exams)
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full bg-amber-950/70 border border-amber-800/50 text-amber-400 text-[10px] font-mono font-bold flex items-center gap-1.5">
@@ -2062,65 +889,94 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
         </div>
       </div>
 
-      {/* ───────────────────────────────────────────────────────────────── */}
-      {/* ── CATEGORY 1: CLASS ANALYTICS ────────────────────────────────── */}
-      {/* ───────────────────────────────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* â”€â”€ CATEGORY 1: CLASS ANALYTICS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {primaryCategory === 'class' && (
         <div className="space-y-8 animate-in fade-in duration-300">
           
-          {/* Class Filters & Mode Switcher Bar */}
-          <div className="bg-[#060913]/60 border border-slate-900/60 p-5 rounded-2xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
-            <div className="flex items-center gap-3 flex-wrap">
-              <span className="text-xs font-mono font-bold uppercase text-slate-400 tracking-wider flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-sm text-cyan-400">tune</span>
-                Select Class:
-              </span>
-              {['Class 11', 'Class 12', 'Dropper / Repeaters', 'All Classes'].map((cls) => (
+          {/* Class & Batch Filters & Mode Switcher Bar */}
+          <div className="bg-[#060913]/60 border border-slate-900/60 p-5 rounded-2xl flex flex-col gap-4">
+            <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+              <div className="flex items-center gap-3 flex-wrap">
+                <span className="text-xs font-mono font-bold uppercase text-slate-400 tracking-wider flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm text-cyan-400">tune</span>
+                  Select Class:
+                </span>
+                {['Class 11', 'Class 12', 'Dropper / Repeaters', 'All Classes'].map((cls) => (
+                  <button
+                    key={cls}
+                    onClick={() => {
+                      setSelectedClass(cls);
+                      setSelectedBatch('All Batches');
+                      setClassStudentSearch('');
+                    }}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                      selectedClass === cls
+                        ? 'bg-cyan-950/40 border-cyan-700/50 text-cyan-300 shadow-sm'
+                        : 'bg-slate-950/60 border-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-800'
+                    }`}
+                  >
+                    {cls}
+                  </button>
+                ))}
+              </div>
+
+              {/* View Mode: Individual vs Entire Class */}
+              <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 self-end lg:self-auto">
                 <button
-                  key={cls}
-                  onClick={() => {
-                    setSelectedClass(cls);
-                    setClassStudentSearch('');
-                  }}
-                  className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                    selectedClass === cls
-                      ? 'bg-cyan-950/40 border-cyan-700/50 text-cyan-300 shadow-sm'
-                      : 'bg-slate-950/60 border-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-800'
+                  onClick={() => setClassViewMode('individual')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    classViewMode === 'individual'
+                      ? 'bg-slate-800 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  {cls}
+                  <span className="material-symbols-outlined text-sm">person</span>
+                  Individual Student Analysis
                 </button>
-              ))}
+                <button
+                  onClick={() => setClassViewMode('cohort')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                    classViewMode === 'cohort'
+                      ? 'bg-slate-800 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-sm">groups</span>
+                  Entire Class Overview
+                </button>
+              </div>
             </div>
 
-            {/* View Mode: Individual vs Entire Class */}
-            <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 self-end lg:self-auto">
-              <button
-                onClick={() => setClassViewMode('individual')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  classViewMode === 'individual'
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <span className="material-symbols-outlined text-sm">person</span>
-                Individual Student Analysis
-              </button>
-              <button
-                onClick={() => setClassViewMode('cohort')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  classViewMode === 'cohort'
-                    ? 'bg-slate-800 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <span className="material-symbols-outlined text-sm">groups</span>
-                Entire Class Overview
-              </button>
-            </div>
+            {/* Batch Filter Row */}
+            {availableBatches.length > 1 && (
+              <div className="flex items-center gap-2.5 flex-wrap pt-3 border-t border-slate-900/60">
+                <span className="text-[11px] font-mono font-bold uppercase text-slate-400 tracking-wider flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm text-emerald-400">layers</span>
+                  Select Batch:
+                </span>
+                {availableBatches.map((batch) => (
+                  <button
+                    key={batch}
+                    onClick={() => {
+                      setSelectedBatch(batch);
+                      setClassStudentSearch('');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                      selectedBatch === batch
+                        ? 'bg-emerald-950/40 border-emerald-700/50 text-emerald-300 shadow-sm'
+                        : 'bg-slate-950/60 border-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-800'
+                    }`}
+                  >
+                    {batch}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* ── Sub-View A: Individual Student Analysis in Class ── */}
+          {/* â”€â”€ Sub-View A: Individual Student Analysis in Class â”€â”€ */}
           {classViewMode === 'individual' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               
@@ -2140,14 +996,15 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                   {/* Student Switcher Shortcuts */}
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] font-mono text-slate-500 mr-1">
-                      {classStudents.findIndex(s => s.id === currentClassStudent.id) + 1} of {classStudents.length}
+                      {currentClassStudent ? `${classStudents.findIndex(s => s.id === currentClassStudent.id) + 1} of ${classStudents.length}` : '0 of 0'}
                     </span>
                     <button
                       onClick={() => {
+                        if (!currentClassStudent) return;
                         const idx = classStudents.findIndex(s => s.id === currentClassStudent.id);
                         if (idx > 0) setSelectedStudentId(classStudents[idx - 1].id);
                       }}
-                      disabled={classStudents.findIndex(s => s.id === currentClassStudent.id) === 0}
+                      disabled={!currentClassStudent || classStudents.findIndex(s => s.id === currentClassStudent.id) <= 0}
                       className="p-2 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-lg border border-slate-800 disabled:opacity-30 cursor-pointer"
                       title="Previous Student"
                     >
@@ -2155,10 +1012,11 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     </button>
                     <button
                       onClick={() => {
+                        if (!currentClassStudent) return;
                         const idx = classStudents.findIndex(s => s.id === currentClassStudent.id);
                         if (idx < classStudents.length - 1) setSelectedStudentId(classStudents[idx + 1].id);
                       }}
-                      disabled={classStudents.findIndex(s => s.id === currentClassStudent.id) === classStudents.length - 1}
+                      disabled={!currentClassStudent || classStudents.findIndex(s => s.id === currentClassStudent.id) >= classStudents.length - 1}
                       className="p-2 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-lg border border-slate-800 disabled:opacity-30 cursor-pointer"
                       title="Next Student"
                     >
@@ -2175,7 +1033,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     </span>
                     <input
                       type="text"
-                      placeholder="Search by student name (e.g. Aryan, Tanvi) or Roll No (e.g. IK-1101, 128003120)..."
+                      placeholder="Search by student name or Roll No..."
                       value={classStudentSearch}
                       onChange={(e) => setClassStudentSearch(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-3 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-primary font-mono transition-all"
@@ -2200,7 +1058,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                               <span className="font-bold text-xs text-slate-200">{s.name}</span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="text-[10px] text-slate-400 font-mono uppercase">{s.classCohort}</span>
+                              <span className="text-[10px] text-slate-400 font-mono uppercase">{s.classCohort} â€¢ {s.batchName || 'General'}</span>
                               <span className="text-[10px] text-emerald-400 font-bold">{s.accuracy}% Acc</span>
                             </div>
                           </div>
@@ -2216,15 +1074,25 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                       onChange={(e) => setSelectedStudentId(e.target.value)}
                       className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-xs font-bold text-slate-200 focus:outline-none focus:border-primary cursor-pointer"
                     >
-                      {classStudents.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.rollNo} — {s.name} ({s.classCohort})
-                        </option>
-                      ))}
+                      {classStudents.length === 0 ? (
+                        <option value="">No students in {selectedClass} ({selectedBatch})</option>
+                      ) : (
+                        classStudents.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.rollNo} â€” {s.name} ({s.classCohort} â€¢ {s.batchName || 'General'})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
                 </div>
               </div>
+
+              {!currentClassStudent && (
+                <div className="bg-[#060913]/60 border border-slate-900/60 p-10 rounded-2xl text-center text-slate-400 text-sm">
+                  No enrolled students found for <span className="text-cyan-300 font-bold">{selectedClass}</span> ({selectedBatch}).
+                </div>
+              )}
 
               {/* Individual Student Performance Blueprint */}
               {currentClassStudent && (
@@ -2242,7 +1110,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                             Roll No: {currentClassStudent.rollNo}
                           </span>
                           <span className="px-2.5 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold uppercase">
-                            {currentClassStudent.classCohort} • {currentClassStudent.stream}
+                            {currentClassStudent.classCohort} â€¢ {currentClassStudent.batchName || 'General'} â€¢ {currentClassStudent.stream}
                           </span>
                           <span className="px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 text-[10px] font-bold">
                             {currentClassStudent.status}
@@ -2252,7 +1120,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                           {currentClassStudent.name}
                         </h3>
                         <p className="text-xs text-slate-400 font-mono mt-0.5">
-                          {currentClassStudent.email} • Streak: {currentClassStudent.streak}
+                          {currentClassStudent.email} â€¢ Streak: {currentClassStudent.streak}
                         </p>
                       </div>
                     </div>
@@ -2309,7 +1177,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     </div>
                   </div>
 
-                  {/* ── 30-Day Subject Marks Progression Line Graph ── */}
+                  {/* â”€â”€ 30-Day Subject Marks Progression Line Graph â”€â”€ */}
                   <StudentSubjectMarksLineGraph student={currentClassStudent} />
 
                   {/* Subject Breakdown & Topic Heatmap */}
@@ -2492,7 +1360,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             </div>
           )}
 
-          {/* ── Sub-View B: Entire Class as a Whole ── */}
+          {/* â”€â”€ Sub-View B: Entire Class as a Whole â”€â”€ */}
           {classViewMode === 'cohort' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               {/* Cohort Overview Bento Row */}
@@ -2500,26 +1368,26 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                 <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Class Roster Size</span>
                   <h4 className="text-3xl font-black text-slate-100">{classStudents.length} Students</h4>
-                  <p className="text-[11px] text-emerald-400 font-bold">100% Active in {selectedClass}</p>
+                  <p className="text-[11px] text-emerald-400 font-bold">{selectedClass} â€¢ {selectedBatch}</p>
                 </div>
                 <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Class Average Score</span>
                   <h4 className="text-3xl font-black text-slate-100">
-                    {Math.round(classStudents.reduce((a, b) => a + b.avgScore, 0) / classStudents.length)} pts
+                    {classStudents.length > 0 ? Math.round(classStudents.reduce((a, b) => a + b.avgScore, 0) / classStudents.length) : 0} pts
                   </h4>
                   <p className="text-[11px] text-slate-400 font-mono">+4.2% vs previous session</p>
                 </div>
                 <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Cohort Mean Accuracy</span>
                   <h4 className="text-3xl font-black text-slate-100">
-                    {(classStudents.reduce((a, b) => a + b.accuracy, 0) / classStudents.length).toFixed(1)}%
+                    {classStudents.length > 0 ? (classStudents.reduce((a, b) => a + b.accuracy, 0) / classStudents.length).toFixed(1) : '0.0'}%
                   </h4>
                   <p className="text-[11px] text-cyan-400 font-bold">High Precision Tier</p>
                 </div>
                 <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Mean Pacing</span>
                   <h4 className="text-3xl font-black text-slate-100">
-                    {Math.round(classStudents.reduce((a, b) => a + b.pacingSec, 0) / classStudents.length)}s
+                    {classStudents.length > 0 ? Math.round(classStudents.reduce((a, b) => a + b.pacingSec, 0) / classStudents.length) : 0}s
                   </h4>
                   <p className="text-[11px] text-slate-400 font-mono">Benchmark: 60s per Q</p>
                 </div>
@@ -2546,6 +1414,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                         <th className="p-4">Rank</th>
                         <th className="p-4">Roll No</th>
                         <th className="p-4">Student Name</th>
+                        <th className="p-4">Batch</th>
                         <th className="p-4">Stream</th>
                         <th className="p-4">Tests Attempted</th>
                         <th className="p-4">Average Score</th>
@@ -2569,6 +1438,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                           <td className="p-4 font-bold text-slate-100 group-hover:text-primary transition-colors">
                             {s.name}
                           </td>
+                          <td className="p-4 font-mono text-[11px] text-emerald-400">{s.batchName || 'General'}</td>
                           <td className="p-4 font-mono text-[11px] text-slate-400">{s.stream}</td>
                           <td className="p-4 font-mono">{s.testsAttempted}</td>
                           <td className="p-4 font-mono font-bold text-slate-200">{s.avgScore} / {s.maxScore}</td>
@@ -2594,9 +1464,9 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
         </div>
       )}
 
-      {/* ───────────────────────────────────────────────────────────────── */}
-      {/* ── CATEGORY 2: EXAM ANALYTICS ─────────────────────────────────── */}
-      {/* ───────────────────────────────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* â”€â”€ CATEGORY 2: EXAM ANALYTICS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {primaryCategory === 'exam' && (
         <div className="space-y-8 animate-in fade-in duration-300">
           
@@ -2618,7 +1488,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
               >
                 {allExams.map((ex) => (
                   <option key={ex.id} value={ex.id}>
-                    {ex.title} ({ex.category}) — {ex.date}
+                    {ex.title} ({ex.category}) â€” {ex.date}
                   </option>
                 ))}
               </select>
@@ -2661,7 +1531,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             </div>
           </div>
 
-          {/* ── Sub-View A: Individual Student Performance in this Exam ── */}
+          {/* â”€â”€ Sub-View A: Individual Student Performance in this Exam â”€â”€ */}
           {examViewMode === 'individual' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               
@@ -2760,7 +1630,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     >
                       {examAttendees.map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.rollNo} — {a.name} (Score: {a.score} / {currentExam?.maxScore})
+                          {a.rollNo} â€” {a.name} (Score: {a.score} / {currentExam?.maxScore})
                         </option>
                       ))}
                     </select>
@@ -2787,10 +1657,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                         </span>
                       </div>
                       <h3 className="font-headline font-black text-2xl text-slate-100">
-                        {currentExamStudent.name}’s Performance in {currentExam.title}
+                        {currentExamStudent.name}â€™s Performance in {currentExam.title}
                       </h3>
                       <p className="text-xs text-slate-400 font-mono mt-1">
-                        Time Taken: {currentExamStudent.timeTaken} · Time Leak Detected: <span className="text-amber-400 font-bold">{currentExamStudent.timeWastage}</span>
+                        Time Taken: {currentExamStudent.timeTaken} Â· Time Leak Detected: <span className="text-amber-400 font-bold">{currentExamStudent.timeWastage}</span>
                       </p>
                     </div>
 
@@ -2916,7 +1786,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                             <span className="font-mono font-bold text-sm text-cyan-300">
                               Question #{inspectedQuestion.qNum}
                             </span>
-                            <span className="text-xs text-slate-400">· {inspectedQuestion.subject} ({inspectedQuestion.topic})</span>
+                            <span className="text-xs text-slate-400">Â· {inspectedQuestion.subject} ({inspectedQuestion.topic})</span>
                           </div>
                           <button
                             onClick={() => setInspectedQuestion(null)}
@@ -2956,7 +1826,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             </div>
           )}
 
-          {/* ── Sub-View B: Exam Benchmark Overview ── */}
+          {/* â”€â”€ Sub-View B: Exam Benchmark Overview â”€â”€ */}
           {examViewMode === 'overview' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               
