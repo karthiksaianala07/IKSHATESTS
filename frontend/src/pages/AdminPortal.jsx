@@ -130,7 +130,10 @@ export default function AdminPortal() {
   const [loadingStudents, setLoadingStudents] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
   const [studentCohortFilter, setStudentCohortFilter] = useState('all');
+  const [studentBatchFilter, setStudentBatchFilter] = useState('all');
   const [studentExamFilter, setStudentExamFilter] = useState('all');
+  const [studentPage, setStudentPage] = useState(1);
+  const STUDENTS_PER_PAGE = 5;
 
   // Enroll Student Modal state
   const [showEnrollModal, setShowEnrollModal] = useState(false);
@@ -2246,13 +2249,13 @@ export default function AdminPortal() {
                               <input
                                 type="text"
                                 value={studentSearch}
-                                onChange={(e) => setStudentSearch(e.target.value)}
+                                onChange={(e) => { setStudentSearch(e.target.value); setStudentPage(1); }}
                                 placeholder="Search by Name, User ID, Email, Phone..."
                                 className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-[#1282a2] font-medium"
                               />
                               {studentSearch && (
                                 <button
-                                  onClick={() => setStudentSearch('')}
+                                  onClick={() => { setStudentSearch(''); setStudentPage(1); }}
                                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 text-xs border-none bg-transparent cursor-pointer"
                                 >
                                   ✕
@@ -2264,7 +2267,7 @@ export default function AdminPortal() {
                               {/* Cohort Filter */}
                               <select
                                 value={studentCohortFilter}
-                                onChange={(e) => setStudentCohortFilter(e.target.value)}
+                                onChange={(e) => { setStudentCohortFilter(e.target.value); setStudentPage(1); }}
                                 className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-200 font-medium focus:outline-none focus:border-[#1282a2]"
                               >
                                 <option value="all">All Classes</option>
@@ -2273,10 +2276,24 @@ export default function AdminPortal() {
                                 <option value="Repeater">Repeater</option>
                               </select>
 
+                              {/* Batch Filter */}
+                              <select
+                                value={studentBatchFilter}
+                                onChange={(e) => { setStudentBatchFilter(e.target.value); setStudentPage(1); }}
+                                className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-200 font-medium focus:outline-none focus:border-[#1282a2]"
+                              >
+                                <option value="all">All Batches</option>
+                                {Array.from(new Set(enrolledStudents.map(s => s.batch_name || 'General').filter(Boolean)))
+                                  .sort()
+                                  .map(b => (
+                                    <option key={b} value={b}>{b}</option>
+                                  ))}
+                              </select>
+
                               {/* Exam Filter */}
                               <select
                                 value={studentExamFilter}
-                                onChange={(e) => setStudentExamFilter(e.target.value)}
+                                onChange={(e) => { setStudentExamFilter(e.target.value); setStudentPage(1); }}
                                 className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-slate-200 font-medium focus:outline-none focus:border-[#1282a2]"
                               >
                                 <option value="all">All Exam Tracks</option>
@@ -2335,9 +2352,10 @@ export default function AdminPortal() {
                                     (s.roll_number && s.roll_number.toLowerCase().includes(query));
 
                                   const matchesCohort = studentCohortFilter === 'all' || s.class_cohort === studentCohortFilter;
+                                  const matchesBatch = studentBatchFilter === 'all' || (s.batch_name || 'General') === studentBatchFilter;
                                   const matchesExam = studentExamFilter === 'all' || s.target_exam === studentExamFilter;
 
-                                  return matchesQuery && matchesCohort && matchesExam;
+                                  return matchesQuery && matchesCohort && matchesBatch && matchesExam;
                                 });
 
                                 if (filtered.length === 0) {
@@ -2346,7 +2364,7 @@ export default function AdminPortal() {
                                       <span className="material-symbols-outlined text-3xl text-slate-600 mb-2">search_off</span>
                                       <p className="text-xs font-mono">No students match your filter criteria.</p>
                                       <button
-                                        onClick={() => { setStudentSearch(''); setStudentCohortFilter('all'); setStudentExamFilter('all'); }}
+                                        onClick={() => { setStudentSearch(''); setStudentCohortFilter('all'); setStudentBatchFilter('all'); setStudentExamFilter('all'); setStudentPage(1); }}
                                         className="mt-3 text-xs text-[#1282a2] hover:underline cursor-pointer bg-transparent border-none font-bold"
                                       >
                                         Reset Filters
@@ -2355,22 +2373,28 @@ export default function AdminPortal() {
                                   );
                                 }
 
+                                const totalPages = Math.max(1, Math.ceil(filtered.length / STUDENTS_PER_PAGE));
+                                const safePage = Math.min(studentPage, totalPages);
+                                const startIdx = (safePage - 1) * STUDENTS_PER_PAGE;
+                                const paginatedStudents = filtered.slice(startIdx, startIdx + STUDENTS_PER_PAGE);
+
                                 return (
-                                  <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse table-auto">
-                                      <thead>
-                                        <tr className="border-b border-slate-900 bg-slate-950/70 text-[10px] font-mono uppercase text-slate-400 tracking-wider">
-                                          <th className="py-3 px-2.5 font-bold">User ID</th>
-                                          <th className="py-3 px-2.5 font-bold">Student Name & Email</th>
-                                          <th className="py-3 px-2.5 font-bold">Class & Batch</th>
-                                          <th className="py-3 px-2.5 font-bold text-center">Track</th>
-                                          <th className="py-3 px-2.5 font-bold text-center">Tests</th>
-                                          <th className="py-3 px-2.5 font-bold">Contact</th>
-                                          <th className="py-3 px-2.5 font-bold text-right">Actions</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody className="divide-y divide-slate-900/60 text-xs">
-                                        {filtered.map((student) => (
+                                  <div>
+                                    <div className="overflow-x-auto">
+                                      <table className="w-full text-left border-collapse table-auto">
+                                        <thead>
+                                          <tr className="border-b border-slate-900 bg-slate-950/70 text-[10px] font-mono uppercase text-slate-400 tracking-wider">
+                                            <th className="py-3 px-2.5 font-bold">User ID</th>
+                                            <th className="py-3 px-2.5 font-bold">Student Name & Email</th>
+                                            <th className="py-3 px-2.5 font-bold">Class & Batch</th>
+                                            <th className="py-3 px-2.5 font-bold text-center">Track</th>
+                                            <th className="py-3 px-2.5 font-bold text-center">Tests</th>
+                                            <th className="py-3 px-2.5 font-bold">Contact</th>
+                                            <th className="py-3 px-2.5 font-bold text-right">Actions</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-900/60 text-xs">
+                                          {paginatedStudents.map((student) => (
                                           <tr key={student.id} className="hover:bg-slate-900/30 transition-colors group">
                                             {/* User ID */}
                                             <td className="py-3 px-2.5 font-mono font-bold text-[#1282a2] whitespace-nowrap">
@@ -2470,6 +2494,37 @@ export default function AdminPortal() {
                                       </tbody>
                                     </table>
                                   </div>
+
+                                  {/* 5-per-page Pagination Controls */}
+                                  <div className="px-4 py-3 border-t border-slate-900/80 bg-slate-950/40 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-mono">
+                                    <span className="text-slate-400">
+                                      Showing <strong className="text-slate-200">{startIdx + 1}</strong>–<strong className="text-slate-200">{Math.min(startIdx + STUDENTS_PER_PAGE, filtered.length)}</strong> of <strong className="text-cyan-300">{filtered.length}</strong> students
+                                    </span>
+                                    <div className="flex items-center gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() => setStudentPage(p => Math.max(1, p - 1))}
+                                        disabled={safePage <= 1}
+                                        className="px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer inline-flex items-center gap-1"
+                                      >
+                                        <span className="material-symbols-outlined text-sm">chevron_left</span>
+                                        <span>Prev</span>
+                                      </button>
+                                      <span className="px-2.5 py-1 text-slate-300">
+                                        Page <strong className="text-cyan-300">{safePage}</strong> / {totalPages}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => setStudentPage(p => Math.min(totalPages, p + 1))}
+                                        disabled={safePage >= totalPages}
+                                        className="px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900 hover:bg-slate-800 text-slate-200 disabled:opacity-35 cursor-pointer inline-flex items-center gap-1"
+                                      >
+                                        <span>Next</span>
+                                        <span className="material-symbols-outlined text-sm">chevron_right</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
                                 );
                               })()
                             )}

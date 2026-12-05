@@ -969,9 +969,40 @@ app.post('/api/auth/resolve-identifier', async (req, res) => {
 // 7.6C Student Account Management (Admin Provisioning)
 // ==========================================
 
+async function getAdminExclusionSets() {
+  const adminIds = new Set();
+  const adminEmails = new Set(['karthiksaianala@gmail.com', 'ikshatests@zohomail.in']);
+  const adminUserIds = new Set(['dba', 'dba2']);
+
+  try {
+    const { data: adminRows } = await supabaseAdmin
+      .from('admin_profiles')
+      .select('id, email, user_id');
+    (adminRows || []).forEach(a => {
+      if (a.id) adminIds.add(String(a.id));
+      if (a.email) adminEmails.add(String(a.email).trim().toLowerCase());
+      if (a.user_id) adminUserIds.add(String(a.user_id).trim().toLowerCase());
+    });
+  } catch (e) {}
+
+  return { adminIds, adminEmails, adminUserIds };
+}
+
+function isExcludedAdminProfile(p, { adminIds, adminEmails, adminUserIds }) {
+  if (!p) return true;
+  if (p.role && String(p.role).toLowerCase() !== 'student') return true;
+  if (p.id && adminIds.has(String(p.id))) return true;
+  if (p.email && adminEmails.has(String(p.email).trim().toLowerCase())) return true;
+  const uid = p.user_id || p.roll_number;
+  if (uid && adminUserIds.has(String(uid).trim().toLowerCase())) return true;
+  return false;
+}
+
 // Get all enrolled students
 app.get('/api/admin/students', async (req, res) => {
   try {
+    const adminSets = await getAdminExclusionSets();
+
     // 1. Fetch student profiles
     let profiles = [];
     try {
@@ -994,6 +1025,9 @@ app.get('/api/admin/students', async (req, res) => {
     } catch (pErr) {
       console.error('[GET_STUDENTS_PROFILES_ERROR]', pErr.message);
     }
+
+    // Exclude any admin profiles that may have stale rows in public.profiles
+    profiles = profiles.filter(p => !isExcludedAdminProfile(p, adminSets));
 
     // 2. Count test submissions for each student
     const { data: subs } = await supabaseAdmin
@@ -1202,6 +1236,9 @@ app.post('/api/admin/staff', async (req, res) => {
     if (insErr) {
       console.warn('[CREATE_ADMIN_PROFILE_WARN]', insErr.message);
     }
+
+    // Ensure no stale student row exists in public.profiles for this new admin
+    await supabaseAdmin.from('profiles').delete().eq('id', newId).catch(() => {});
 
     res.json({
       success: true,
@@ -1692,9 +1729,10 @@ app.delete('/api/admin/students/:id', async (req, res) => {
 // 7.7b Get comprehensive live student and exam analytics (Admin only, bypasses RLS)
 app.get('/api/admin/student-analytics', async (req, res) => {
   try {
+    const adminSets = await getAdminExclusionSets();
     const { data: allProfiles, error: pErr } = await supabaseAdmin.from('profiles').select('*');
     if (pErr) throw pErr;
-    const profiles = (allProfiles || []).filter(p => (p.role || 'student') === 'student');
+    const profiles = (allProfiles || []).filter(p => !isExcludedAdminProfile(p, adminSets));
 
     const { data: tests, error: tErr } = await supabaseAdmin.from('tests').select('*, questions(*)').order('created_at', { ascending: false });
     if (tErr) throw tErr;
