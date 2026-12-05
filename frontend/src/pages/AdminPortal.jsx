@@ -98,6 +98,25 @@ export default function AdminPortal() {
   const [examSeriesList, setExamSeriesList] = useState(DEFAULT_SERIES);
   const [loadingSeries, setLoadingSeries] = useState(false);
   const [selectedSeries, setSelectedSeries] = useState(null);
+  const [openTestActionMenuId, setOpenTestActionMenuId] = useState(null);
+
+  useEffect(() => {
+    if (!openTestActionMenuId) return;
+    const handlePointerDown = (e) => {
+      if (!e.target.closest('[data-test-actions-menu]')) {
+        setOpenTestActionMenuId(null);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setOpenTestActionMenuId(null);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openTestActionMenuId]);
   const [seriesSectionFilter, setSeriesSectionFilter] = useState('all');
   const [seriesStatusFilter, setSeriesStatusFilter] = useState('all'); // 'all' | 'published' | 'draft'
 
@@ -1696,7 +1715,9 @@ export default function AdminPortal() {
                                 return (
                                   <div
                                     key={test.id}
-                                    className={`bg-slate-950/60 p-4 md:p-5 rounded-xl flex flex-col md:flex-row gap-4 justify-between md:items-center border transition-all group ${
+                                    className={`relative bg-slate-950/60 p-4 md:p-5 rounded-xl flex flex-col md:flex-row gap-4 justify-between md:items-center border transition-all group ${
+                                      openTestActionMenuId === test.id ? 'z-30' : 'z-0'
+                                    } ${
                                       isDraft
                                         ? 'border-amber-500/30 hover:border-amber-500/60 bg-amber-950/10'
                                         : isClosed
@@ -1753,95 +1774,158 @@ export default function AdminPortal() {
                                       </div>
                                     </div>
 
-                                    <div className="flex items-center gap-2 flex-wrap self-end md:self-center">
+                                    <div className="flex items-center gap-2 self-end md:self-center">
                                       {isDraft ? (
-                                        <>
-                                          {/* Proofread & Publish */}
-                                          <button
-                                            onClick={() => navigate(`/admin/test-paper/${test.id}`)}
-                                            className="px-3.5 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/50 hover:bg-amber-500 hover:text-slate-950 transition-all text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-                                            title="Open full question paper proofreading console to inspect and publish"
-                                          >
-                                            <span className="material-symbols-outlined text-base">rate_review</span>
-                                            <span>Proofread & Publish</span>
-                                          </button>
-
-                                          {/* Quick Publish */}
-                                          <button
-                                            onClick={() => handlePublishTest(test.id, test.title)}
-                                            className="px-3 py-2 rounded-xl bg-emerald-600/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1 cursor-pointer shadow-sm active:scale-95"
-                                            title="Directly publish to students"
-                                          >
-                                            <span className="material-symbols-outlined text-base">rocket_launch</span>
-                                            <span>Publish</span>
-                                          </button>
-                                        </>
+                                        <button
+                                          onClick={() => navigate(`/admin/test-paper/${test.id}`)}
+                                          className="px-3.5 py-2 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/50 hover:bg-amber-500 hover:text-slate-950 transition-all text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                                          title="Open full question paper proofreading console to inspect and publish"
+                                        >
+                                          <span className="material-symbols-outlined text-base">rate_review</span>
+                                          <span>Proofread & Publish</span>
+                                        </button>
                                       ) : (
-                                        <>
-                                          {/* Quick Question View */}
-                                          <button
-                                            onClick={() => handleQuickQuestionView(test.id)}
-                                            className="px-3 py-2 rounded-xl bg-blue-600/15 text-blue-400 border border-blue-500/30 hover:bg-blue-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-                                            title="Open question paper view with Answer Key and Solutions in new tab"
-                                          >
-                                            <span className="material-symbols-outlined text-base">picture_as_pdf</span>
-                                            <span>View</span>
-                                          </button>
-
-                                          {/* Reschedule & Republish */}
-                                          <button
-                                            onClick={() => handleOpenRescheduleModal(test)}
-                                            className="px-3 py-2 rounded-xl bg-emerald-600/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
-                                            title="Reschedule date/time and republish this test"
-                                          >
-                                            <span className="material-symbols-outlined text-base">event_repeat</span>
-                                            <span>Republish</span>
-                                          </button>
-
-                                          {/* Stop Attempts / Reopen */}
-                                          <button
-                                            onClick={() => handleToggleCloseTest(test)}
-                                            className={`p-2 rounded-xl border transition-all flex items-center justify-center cursor-pointer shadow-sm active:scale-95 ${
-                                              isClosed
-                                                ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-600 hover:text-white'
-                                                : 'bg-rose-600/15 text-rose-300 border-rose-500/30 hover:bg-rose-600 hover:text-white'
-                                            }`}
-                                            title={isClosed ? 'Reopen test so students can attempt it again' : 'Stop students from attempting this test'}
-                                            aria-label={isClosed ? 'Reopen' : 'Stop Attempts'}
-                                          >
-                                            <span className="material-symbols-outlined text-base">
-                                              {isClosed ? 'lock_open' : 'block'}
-                                            </span>
-                                          </button>
-
-                                          {/* Unpublish back to draft */}
-                                          <button
-                                            onClick={() => handleUnpublishTest(test.id, test.title)}
-                                            className="p-2 rounded-xl text-slate-400 hover:text-amber-400 hover:bg-amber-400/10 border border-slate-800 hover:border-amber-400/30 transition-all cursor-pointer bg-transparent"
-                                            title="Revert to Staged Draft (Hide from students)"
-                                          >
-                                            <span className="material-symbols-outlined text-base">unpublished</span>
-                                          </button>
-                                        </>
+                                        <button
+                                          onClick={() => handleQuickQuestionView(test.id)}
+                                          className="px-3.5 py-2 rounded-xl bg-blue-600/15 text-blue-400 border border-blue-500/30 hover:bg-blue-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                                          title="Open question paper view with Answer Key and Solutions in new tab"
+                                        >
+                                          <span className="material-symbols-outlined text-base">picture_as_pdf</span>
+                                          <span>View</span>
+                                        </button>
                                       )}
 
-                                      {/* Edit Test Blueprint */}
-                                      <button
-                                        onClick={() => handleOpenEditTest(test)}
-                                        className="p-2 rounded-xl text-slate-400 hover:text-amber-400 hover:bg-amber-400/10 border border-slate-800 hover:border-amber-400/30 transition-all cursor-pointer bg-transparent"
-                                        title="Edit Test Blueprint Details"
-                                      >
-                                        <span className="material-symbols-outlined text-base">edit</span>
-                                      </button>
+                                      <div className="relative" data-test-actions-menu>
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setOpenTestActionMenuId((prev) => (prev === test.id ? null : test.id));
+                                          }}
+                                          className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-sm active:scale-95 ${
+                                            openTestActionMenuId === test.id
+                                              ? 'bg-slate-800 text-white border-primary/60'
+                                              : 'bg-slate-900/90 text-slate-300 border-slate-700/80 hover:border-slate-500 hover:text-white'
+                                          }`}
+                                          aria-expanded={openTestActionMenuId === test.id}
+                                          aria-haspopup="menu"
+                                        >
+                                          <span>Actions</span>
+                                          <span
+                                            className={`material-symbols-outlined text-base transition-transform duration-150 ${
+                                              openTestActionMenuId === test.id ? 'rotate-180' : ''
+                                            }`}
+                                          >
+                                            expand_more
+                                          </span>
+                                        </button>
 
-                                      {/* Delete Test Blueprint */}
-                                      <button
-                                        onClick={() => handleDeleteTest(test.id, test.title)}
-                                        className="p-2 rounded-xl text-slate-500 hover:text-red-400 hover:bg-red-500/10 border border-slate-800 hover:border-red-500/30 transition-all cursor-pointer bg-transparent"
-                                        title="Delete Test Blueprint"
-                                      >
-                                        <span className="material-symbols-outlined text-base">delete</span>
-                                      </button>
+                                        {openTestActionMenuId === test.id && (
+                                          <div
+                                            role="menu"
+                                            className="absolute right-0 mt-2 w-56 rounded-2xl bg-slate-900/95 backdrop-blur-md border border-slate-700/80 shadow-2xl shadow-black/60 py-1.5 z-50"
+                                          >
+                                            {isDraft ? (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  onClick={() => {
+                                                    setOpenTestActionMenuId(null);
+                                                    handlePublishTest(test.id, test.title);
+                                                  }}
+                                                  className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-emerald-300 hover:bg-emerald-500/15 flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none"
+                                                >
+                                                  <span className="material-symbols-outlined text-base">rocket_launch</span>
+                                                  <span>Publish Directly</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  onClick={() => {
+                                                    setOpenTestActionMenuId(null);
+                                                    handleOpenEditTest(test);
+                                                  }}
+                                                  className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none"
+                                                >
+                                                  <span className="material-symbols-outlined text-base text-amber-400">edit</span>
+                                                  <span>Edit Details</span>
+                                                </button>
+                                              </>
+                                            ) : (
+                                              <>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  onClick={() => {
+                                                    setOpenTestActionMenuId(null);
+                                                    handleOpenRescheduleModal(test);
+                                                  }}
+                                                  className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-emerald-300 hover:bg-emerald-500/15 flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none"
+                                                >
+                                                  <span className="material-symbols-outlined text-base">event_repeat</span>
+                                                  <span>Reschedule / Republish</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  onClick={() => {
+                                                    setOpenTestActionMenuId(null);
+                                                    handleToggleCloseTest(test);
+                                                  }}
+                                                  className={`w-full px-3.5 py-2.5 text-left text-xs font-bold flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none ${
+                                                    isClosed
+                                                      ? 'text-emerald-300 hover:bg-emerald-500/15'
+                                                      : 'text-rose-300 hover:bg-rose-500/15'
+                                                  }`}
+                                                >
+                                                  <span className="material-symbols-outlined text-base">
+                                                    {isClosed ? 'lock_open' : 'block'}
+                                                  </span>
+                                                  <span>{isClosed ? 'Reopen Attempts' : 'Stop Attempts'}</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  onClick={() => {
+                                                    setOpenTestActionMenuId(null);
+                                                    handleUnpublishTest(test.id, test.title);
+                                                  }}
+                                                  className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-amber-300 hover:bg-amber-500/15 flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none"
+                                                >
+                                                  <span className="material-symbols-outlined text-base">unpublished</span>
+                                                  <span>Revert to Staged Draft</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  onClick={() => {
+                                                    setOpenTestActionMenuId(null);
+                                                    handleOpenEditTest(test);
+                                                  }}
+                                                  className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-slate-200 hover:bg-slate-800 flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none"
+                                                >
+                                                  <span className="material-symbols-outlined text-base text-slate-400">edit</span>
+                                                  <span>Edit Details</span>
+                                                </button>
+                                              </>
+                                            )}
+                                            <div className="my-1 border-t border-slate-800" />
+                                            <button
+                                              type="button"
+                                              role="menuitem"
+                                              onClick={() => {
+                                                setOpenTestActionMenuId(null);
+                                                handleDeleteTest(test.id, test.title);
+                                              }}
+                                              className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-red-400 hover:bg-red-500/15 flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none"
+                                            >
+                                              <span className="material-symbols-outlined text-base">delete</span>
+                                              <span>Delete Test</span>
+                                            </button>
+                                          </div>
+                                        )}
+                                      </div>
                                     </div>
                                   </div>
                                 );
