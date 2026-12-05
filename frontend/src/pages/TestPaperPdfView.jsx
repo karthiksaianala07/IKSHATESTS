@@ -189,6 +189,31 @@ export default function TestPaperPdfView() {
 
   const [rescheduleModal, setRescheduleModal] = useState(null);
   const [isRepublishing, setIsRepublishing] = useState(false);
+  const isClosed = test?.status === 'closed' || test?.is_closed;
+
+  const handleToggleCloseTest = async () => {
+    if (!test?.id) return;
+    const action = isClosed ? 'reopen' : 'close';
+    if (!isClosed && !window.confirm(`Stop students from attempting "${test.title}"? Existing scores are preserved.`)) return;
+    setPublishing(true);
+    setActionError(null);
+    setActionSuccess(null);
+    try {
+      const res = await axios.post(`${API_URL}/api/admin/tests/${test.id}/${action}`);
+      setTest(prev => ({
+        ...prev,
+        ...(res.data?.test || {}),
+        status: isClosed ? 'published' : 'closed',
+        is_closed: !isClosed
+      }));
+      setActionSuccess(res.data?.message || (isClosed ? 'Test reopened!' : 'Test attempts closed!'));
+      setTimeout(() => setActionSuccess(null), 6000);
+    } catch (err) {
+      setActionError(err.response?.data?.error || err.message || `Failed to ${action} test`);
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const toLocalDatetimeInput = (isoStr) => {
     if (!isoStr) return '';
@@ -633,6 +658,19 @@ export default function TestPaperPdfView() {
               >
                 <span className="material-symbols-outlined text-sm">event_repeat</span>
                 <span>Reschedule / Republish</span>
+              </button>
+              <button
+                onClick={handleToggleCloseTest}
+                disabled={publishing}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${
+                  isClosed
+                    ? 'bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border-emerald-500/40'
+                    : 'bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40'
+                }`}
+                title={isClosed ? 'Reopen test so students can attempt it again' : 'Stop students from attempting this test'}
+              >
+                <span className="material-symbols-outlined text-sm">{isClosed ? 'lock_open' : 'block'}</span>
+                <span>{isClosed ? 'Reopen' : 'Stop Attempts'}</span>
               </button>
               <button
                 onClick={handleUnpublishTest}

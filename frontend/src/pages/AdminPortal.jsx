@@ -474,6 +474,21 @@ export default function AdminPortal() {
     }
   };
 
+  const handleToggleCloseTest = async (test) => {
+    const isClosed = test.status === 'closed' || test.is_closed;
+    const action = isClosed ? 'reopen' : 'close';
+    if (!isClosed && !window.confirm(`Stop students from attempting "${test.title}"? Existing scores will be preserved, and you can reopen it anytime.`)) {
+      return;
+    }
+    try {
+      const res = await axios.post(`${API_URL}/api/admin/tests/${test.id}/${action}`);
+      fetchAdminTests();
+      alert(res.data?.message || (isClosed ? 'Test reopened!' : 'Test attempts stopped!'));
+    } catch (err) {
+      alert(err.response?.data?.error || err.message || `Failed to ${action} test.`);
+    }
+  };
+
   const handleUnpublishTest = async (testId, testTitle) => {
     if (!window.confirm(`Revert "${testTitle}" to staged draft? It will be hidden from students.`)) return;
     try {
@@ -1677,19 +1692,22 @@ export default function AdminPortal() {
 
                               return filteredTests.map((test) => {
                                 const isDraft = (test.status === 'draft') || (test.category && test.category.includes('__draft'));
+                                const isClosed = !isDraft && (test.status === 'closed' || test.is_closed || (test.category && test.category.includes('__closed')));
                                 return (
                                   <div
                                     key={test.id}
                                     className={`bg-slate-950/60 p-4 md:p-5 rounded-xl flex flex-col md:flex-row gap-4 justify-between md:items-center border transition-all group ${
                                       isDraft
                                         ? 'border-amber-500/30 hover:border-amber-500/60 bg-amber-950/10'
+                                        : isClosed
+                                        ? 'border-rose-500/30 hover:border-rose-500/50 bg-rose-950/10'
                                         : 'border-slate-900/80 hover:border-primary/40'
                                     }`}
                                   >
                                     <div className="flex items-center gap-4">
                                       <div
                                         className="w-3 h-3 rounded-full flex-shrink-0"
-                                        style={{ backgroundColor: isDraft ? '#f59e0b' : (selectedSeries.color || '#81c3d7') }}
+                                        style={{ backgroundColor: isDraft ? '#f59e0b' : isClosed ? '#f43f5e' : (selectedSeries.color || '#81c3d7') }}
                                       />
                                       <div>
                                         <div className="flex items-center gap-2.5 flex-wrap">
@@ -1700,6 +1718,11 @@ export default function AdminPortal() {
                                             <span className="px-2 py-0.5 rounded font-bold border bg-amber-950/40 text-amber-300 border-amber-800/60 flex items-center gap-1 font-mono text-[10px]">
                                               <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
                                               STAGED DRAFT
+                                            </span>
+                                          ) : isClosed ? (
+                                            <span className="px-2 py-0.5 rounded font-bold border bg-rose-950/50 text-rose-300 border-rose-800/60 flex items-center gap-1 font-mono text-[10px]">
+                                              <span className="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                                              CLOSED
                                             </span>
                                           ) : (
                                             <span className="px-2 py-0.5 rounded font-bold border bg-emerald-950/40 text-emerald-300 border-emerald-800/60 flex items-center gap-1 font-mono text-[10px]">
@@ -1773,6 +1796,22 @@ export default function AdminPortal() {
                                           >
                                             <span className="material-symbols-outlined text-base">event_repeat</span>
                                             <span>Republish</span>
+                                          </button>
+
+                                          {/* Stop Attempts / Reopen */}
+                                          <button
+                                            onClick={() => handleToggleCloseTest(test)}
+                                            className={`px-3 py-2 rounded-xl border transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 ${
+                                              isClosed
+                                                ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-600 hover:text-white'
+                                                : 'bg-rose-600/15 text-rose-300 border-rose-500/30 hover:bg-rose-600 hover:text-white'
+                                            }`}
+                                            title={isClosed ? 'Reopen test so students can attempt it again' : 'Stop students from attempting this test'}
+                                          >
+                                            <span className="material-symbols-outlined text-base">
+                                              {isClosed ? 'lock_open' : 'block'}
+                                            </span>
+                                            <span>{isClosed ? 'Reopen' : 'Stop Attempts'}</span>
                                           </button>
 
                                           {/* Unpublish back to draft */}

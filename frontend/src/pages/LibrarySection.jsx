@@ -43,8 +43,9 @@ export default function LibrarySection() {
       .finally(() => setLoading(false));
   }, [section]);
 
-  const handleLaunchTest = (e, testId) => {
+  const handleLaunchTest = (e, testId, isClosed = false) => {
     e?.stopPropagation();
+    if (isClosed) return;
     if (isMobile) {
       setShowMobileNoticeModal(true);
       return;
@@ -113,12 +114,17 @@ export default function LibrarySection() {
       {!loading && !error && tests.length > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {tests.map((test) => {
-            const isScheduled = test.scheduled_at && new Date() < new Date(test.scheduled_at);
+            const isClosed = test.status === 'closed' || test.is_closed;
+            const isScheduled = !isClosed && test.scheduled_at && new Date() < new Date(test.scheduled_at);
             return (
               <div
                 key={test.id}
-                onClick={(e) => handleLaunchTest(e, test.id)}
-                className="bg-[#001f54]/90 border border-[#034078]/30 p-6 md:p-8 rounded-2xl shadow-2xl hover:border-[#1282a2]/50 transition-all duration-300 group flex flex-col cursor-pointer hover:-translate-y-2"
+                onClick={(e) => handleLaunchTest(e, test.id, isClosed)}
+                className={`bg-[#001f54]/90 border border-[#034078]/30 p-6 md:p-8 rounded-2xl shadow-2xl transition-all duration-300 group flex flex-col ${
+                  isClosed
+                    ? 'opacity-80 cursor-not-allowed border-rose-500/30'
+                    : 'hover:border-[#1282a2]/50 cursor-pointer hover:-translate-y-2'
+                }`}
               >
                 {/* Icon + badge row */}
                 <div className="flex justify-between items-start mb-6">
@@ -133,6 +139,12 @@ export default function LibrarySection() {
                       <span className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-400/10 text-amber-300 border border-amber-400/30">
                         <span className="material-symbols-outlined text-[12px]">laptop_mac</span>
                         Desktop Only
+                      </span>
+                    )}
+                    {isClosed && (
+                      <span className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-950/60 text-rose-300 border border-rose-500/40">
+                        <span className="material-symbols-outlined text-[12px]">block</span>
+                        Closed
                       </span>
                     )}
                     {isScheduled && (
@@ -170,16 +182,24 @@ export default function LibrarySection() {
                 )}
 
                 <button
-                  onClick={(e) => handleLaunchTest(e, test.id)}
-                  className={`mt-auto w-full py-4 rounded-xl font-bold transition-all shadow-sm active:scale-95 text-sm uppercase tracking-wider ${
-                    isScheduled
-                      ? 'bg-[#0a1128] border border-[#034078]/20 text-[#fefcfb]/40 cursor-not-allowed'
+                  onClick={(e) => handleLaunchTest(e, test.id, isClosed)}
+                  disabled={isClosed}
+                  className={`mt-auto w-full py-4 rounded-xl font-bold transition-all shadow-sm text-sm uppercase tracking-wider ${
+                    isClosed
+                      ? 'bg-rose-950/30 border border-rose-500/30 text-rose-300/80 cursor-not-allowed'
+                      : isScheduled
+                      ? 'bg-[#0a1128] border border-[#034078]/20 text-[#fefcfb]/40 cursor-not-allowed active:scale-95'
                       : isMobile
-                      ? 'bg-[#0a1128] border border-amber-400/40 text-amber-200 hover:bg-amber-400/15'
-                      : 'bg-[#0a1128] border border-[#034078]/40 text-[#fefcfb] hover:bg-[#1282a2] hover:text-[#0a1128] hover:shadow-[0_0_20px_rgba(18,130,162,0.35)] hover:border-[#1282a2]'
+                      ? 'bg-[#0a1128] border border-amber-400/40 text-amber-200 hover:bg-amber-400/15 active:scale-95'
+                      : 'bg-[#0a1128] border border-[#034078]/40 text-[#fefcfb] hover:bg-[#1282a2] hover:text-[#0a1128] hover:shadow-[0_0_20px_rgba(18,130,162,0.35)] hover:border-[#1282a2] active:scale-95'
                   }`}
                 >
-                  {isScheduled ? (
+                  {isClosed ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <span className="material-symbols-outlined text-[16px]">block</span>
+                      Attempts Closed
+                    </span>
+                  ) : isScheduled ? (
                     <span className="flex items-center justify-center gap-2">
                       <span className="material-symbols-outlined text-[16px]">lock</span>
                       Deploy Assessment

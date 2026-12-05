@@ -106,7 +106,7 @@ app.get('/api/tests', async (req, res) => {
       .select('*, questions(id)')
       .order('created_at', { ascending: false });
     if (category) {
-      query = query.eq('category', category);
+      query = query.in('category', [category, `${category}__closed`]);
     }
     const { data, error } = await query;
     if (error) throw error;
@@ -118,10 +118,16 @@ app.get('/api/tests', async (req, res) => {
       return true;
     });
 
-    const testsWithCount = publishedTests.map(t => ({
-      ...t,
-      question_count: t.questions ? t.questions.length : 0
-    }));
+    const testsWithCount = publishedTests.map(t => {
+      const isClosed = t.status === 'closed' || (t.category && t.category.includes('__closed'));
+      return {
+        ...t,
+        category: t.category ? t.category.replace('__closed', '') : t.category,
+        status: isClosed ? 'closed' : 'published',
+        is_closed: isClosed,
+        question_count: t.questions ? t.questions.length : 0
+      };
+    });
     res.json(testsWithCount);
   } catch (err) {
     console.error("[LIST_TESTS_ERROR]", err.message);
@@ -160,9 +166,12 @@ app.get('/api/tests/:id', async (req, res) => {
       return res.json({ testId: fallbackTest.id, title: fallbackTest.title, scheduled_at: fallbackTest.scheduled_at || null, questions });
     }
 
-    // Block students if test is currently staged in draft mode
+    // Block students if test is currently staged in draft mode or closed
     if (test.status === 'draft' || (test.category && test.category.includes('__draft'))) {
       return res.status(403).json({ error: "This exam paper is currently staged in draft mode for teacher proofreading and has not been published yet." });
+    }
+    if (test.status === 'closed' || (test.category && test.category.includes('__closed'))) {
+      return res.status(403).json({ error: "This exam has been closed by the administrator and is no longer accepting attempts." });
     }
 
     // Fetch questions for this specific test
@@ -646,11 +655,13 @@ app.get('/api/admin/tests', async (req, res) => {
     // Map questions array to a count and normalize status
     const testsWithCount = (data || []).map(t => {
       const isDraft = t.status === 'draft' || t.status === 'staged' || (t.category && t.category.includes('__draft'));
-      const cleanCategory = t.category ? t.category.replace('__draft', '') : t.category;
+      const isClosed = !isDraft && (t.status === 'closed' || (t.category && t.category.includes('__closed')));
+      const cleanCategory = t.category ? t.category.replace('__draft', '').replace('__closed', '') : t.category;
       return {
         ...t,
         category: cleanCategory,
-        status: isDraft ? 'draft' : (t.status || 'published'),
+        status: isClosed ? 'closed' : (isDraft ? 'draft' : (t.status || 'published')),
+        is_closed: isClosed,
         question_count: t.questions ? t.questions.length : 0
       };
     });
@@ -3303,7 +3314,7 @@ app.post('/api/admin/tests/:id/publish', async (req, res) => {
       .single();
     if (curErr) throw curErr;
 
-    const cleanCategory = (currentTest.category || '').replace('__draft', '');
+    const cleanCategory = (currentTest.category || '').replace('__draft', '').replace('__closed', '');
     const updates = { category: cleanCategory, status: 'published' };
 
     let { data, error } = await supabaseAdmin
@@ -3353,7 +3364,7 @@ app.post('/api/admin/tests/:id/republish', async (req, res) => {
       return res.status(404).json({ error: 'Test not found.' });
     }
 
-    const cleanCategory = (currentTest.category || '').replace('__draft', '');
+    const cleanCategory = (currentTest.category || '').replace('__draft', '').replace('__closed', '');
     const updates = {
       category: cleanCategory,
       status: 'published',
@@ -3404,6 +3415,92 @@ app.post('/api/admin/tests/:id/republish', async (req, res) => {
   } catch (err) {
     console.error('[REPUBLISH_TEST_ERROR]', err.message);
     res.status(500).json({ error: err.message || 'Failed to reschedule and republish test.' });
+  }
+});
+
+// 7.10b3 Close test (Stop students from attempting a published test while keeping it visible)
+app.post('/api/admin/tests/:id/close', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data: currentTest, error: curErr } = await supabaseAdmin
+      .from('tests')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (curErr || !currentTest) return res.status(404).json({ error: 'Test not found.' });
+
+    const baseCategory = (currentTest.category || '').replace('__draft', '').replace('__closed', '');
+    let { data, error } = await supabaseAdmin
+      .from('tests')
+      .update({ category: baseCategory, status: 'closed' })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error && (error.code === '42703' || error.message?.includes('status'))) {
+      const { data: fbData, error: fbErr } = await supabaseAdmin
+        .from('tests')
+        .update({ category: `${baseCategory}__closed` })
+        .eq('id', id)
+        .select()
+        .single();
+      if (fbErr) throw fbErr;
+      data = fbData;
+      error = null;
+    }
+
+    if (error) throw error;
+    res.json({
+      success: true,
+      test: { ...data, category: baseCategory, status: 'closed', is_closed: true },
+      message: 'Test closed! Students can no longer start new attempts.'
+    });
+  } catch (err) {
+    console.error('[CLOSE_TEST_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to close test.' });
+  }
+});
+
+// 7.10b4 Reopen a closed test so students can attempt it again
+app.post('/api/admin/tests/:id/reopen', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { data: currentTest, error: curErr } = await supabaseAdmin
+      .from('tests')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (curErr || !currentTest) return res.status(404).json({ error: 'Test not found.' });
+
+    const baseCategory = (currentTest.category || '').replace('__draft', '').replace('__closed', '');
+    let { data, error } = await supabaseAdmin
+      .from('tests')
+      .update({ category: baseCategory, status: 'published' })
+      .eq('id', id)
+      .select()
+      .single();
+
+    if (error && (error.code === '42703' || error.message?.includes('status'))) {
+      const { data: fbData, error: fbErr } = await supabaseAdmin
+        .from('tests')
+        .update({ category: baseCategory })
+        .eq('id', id)
+        .select()
+        .single();
+      if (fbErr) throw fbErr;
+      data = fbData;
+      error = null;
+    }
+
+    if (error) throw error;
+    res.json({
+      success: true,
+      test: { ...data, category: baseCategory, status: 'published', is_closed: false },
+      message: 'Test reopened! Students can now attempt this test.'
+    });
+  } catch (err) {
+    console.error('[REOPEN_TEST_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to reopen test.' });
   }
 });
 
@@ -3693,11 +3790,13 @@ app.get('/api/admin/tests/:id/full', async (req, res) => {
     if (qError) throw qError;
 
     const isDraft = (test.status === 'draft') || (test.category && test.category.includes('__draft'));
-    const cleanCategory = (test.category || '').replace('__draft', '');
+    const isClosed = !isDraft && ((test.status === 'closed') || (test.category && test.category.includes('__closed')));
+    const cleanCategory = (test.category || '').replace('__draft', '').replace('__closed', '');
     const normalizedTest = {
       ...test,
       category: cleanCategory,
-      status: isDraft ? 'draft' : (test.status || 'published')
+      status: isClosed ? 'closed' : (isDraft ? 'draft' : (test.status || 'published')),
+      is_closed: isClosed
     };
 
     res.json({
