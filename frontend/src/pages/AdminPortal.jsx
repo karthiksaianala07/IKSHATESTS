@@ -1016,7 +1016,7 @@ export default function AdminPortal() {
         isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       }`}>
         <div className="px-5 py-4 border-b border-slate-900/60 flex items-center justify-between gap-2">
-          <Logo layout="stacked" className="w-full" />
+          <Logo layout="stacked" className={tenant ? "w-full" : "h-10 w-auto"} />
           <button
             onClick={() => setIsMobileSidebarOpen(false)}
             className="lg:hidden p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-900 transition-colors cursor-pointer"
@@ -1758,11 +1758,11 @@ export default function AdminPortal() {
                                           {/* Quick Question View */}
                                           <button
                                             onClick={() => handleQuickQuestionView(test.id)}
-                                            className="px-3.5 py-2 rounded-xl bg-blue-600/15 text-blue-400 border border-blue-500/30 hover:bg-blue-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
+                                            className="px-3 py-2 rounded-xl bg-blue-600/15 text-blue-400 border border-blue-500/30 hover:bg-blue-600 hover:text-white transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95"
                                             title="Open question paper view with Answer Key and Solutions in new tab"
                                           >
                                             <span className="material-symbols-outlined text-base">picture_as_pdf</span>
-                                            <span>Question Paper View</span>
+                                            <span>View</span>
                                           </button>
 
                                           {/* Reschedule & Republish */}
@@ -1772,7 +1772,7 @@ export default function AdminPortal() {
                                             title="Reschedule date/time and republish this test"
                                           >
                                             <span className="material-symbols-outlined text-base">event_repeat</span>
-                                            <span>Reschedule / Republish</span>
+                                            <span>Republish</span>
                                           </button>
 
                                           {/* Unpublish back to draft */}

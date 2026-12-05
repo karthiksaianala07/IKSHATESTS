@@ -97,12 +97,12 @@ export function Logo({
 
   // Default Central IkshaTests Logo
   return (
-    <div className={`inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0 group ${className}`}>
+    <div className={`inline-flex items-center gap-2.5 cursor-pointer select-none min-w-0 max-w-full group ${className}`}>
       {/* Platform Logo Badge - Rounded square with subtle curvature */}
       <img 
         src={finalLogo} 
         alt="IKSHATESTS" 
-        className={`h-full w-auto max-h-full aspect-square object-cover rounded-[4px] shadow-sm shrink-0 transition-all duration-300 group-hover:scale-105 group-hover:shadow-[0_0_12px_rgba(18,130,162,0.35)] ${imgClassName}`}
+        className={`h-10 w-10 max-h-full aspect-square object-cover rounded-[4px] shadow-sm shrink-0 transition-all duration-300 group-hover:scale-105 group-hover:shadow-[0_0_12px_rgba(18,130,162,0.35)] ${imgClassName}`}
       />
 
       {/* Two-Line Brand Typography */}
