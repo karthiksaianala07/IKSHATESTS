@@ -662,15 +662,15 @@ export default function TestPaperPdfView() {
               <button
                 onClick={handleToggleCloseTest}
                 disabled={publishing}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${
+                className={`p-2 rounded-xl border flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
                   isClosed
                     ? 'bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border-emerald-500/40'
                     : 'bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40'
                 }`}
                 title={isClosed ? 'Reopen test so students can attempt it again' : 'Stop students from attempting this test'}
+                aria-label={isClosed ? 'Reopen' : 'Stop Attempts'}
               >
-                <span className="material-symbols-outlined text-sm">{isClosed ? 'lock_open' : 'block'}</span>
-                <span>{isClosed ? 'Reopen' : 'Stop Attempts'}</span>
+                <span className="material-symbols-outlined text-base">{isClosed ? 'lock_open' : 'block'}</span>
               </button>
               <button
                 onClick={handleUnpublishTest}

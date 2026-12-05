@@ -1801,17 +1801,17 @@ export default function AdminPortal() {
                                           {/* Stop Attempts / Reopen */}
                                           <button
                                             onClick={() => handleToggleCloseTest(test)}
-                                            className={`px-3 py-2 rounded-xl border transition-all text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 ${
+                                            className={`p-2 rounded-xl border transition-all flex items-center justify-center cursor-pointer shadow-sm active:scale-95 ${
                                               isClosed
                                                 ? 'bg-emerald-600/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-600 hover:text-white'
                                                 : 'bg-rose-600/15 text-rose-300 border-rose-500/30 hover:bg-rose-600 hover:text-white'
                                             }`}
                                             title={isClosed ? 'Reopen test so students can attempt it again' : 'Stop students from attempting this test'}
+                                            aria-label={isClosed ? 'Reopen' : 'Stop Attempts'}
                                           >
                                             <span className="material-symbols-outlined text-base">
                                               {isClosed ? 'lock_open' : 'block'}
                                             </span>
-                                            <span>{isClosed ? 'Reopen' : 'Stop Attempts'}</span>
                                           </button>
 
                                           {/* Unpublish back to draft */}
