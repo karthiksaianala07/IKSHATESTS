@@ -3219,6 +3219,79 @@ app.patch('/api/admin/tests/:id', async (req, res) => {
   }
 });
 
+// 7.10a Append additional questions (from Bank or New) to an existing staged/draft test
+app.post('/api/admin/tests/:id/questions', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { questionIds = [], newQuestions = [] } = req.body || {};
+
+    const { data: existingTest, error: testErr } = await supabaseAdmin
+      .from('tests')
+      .select('id, title')
+      .eq('id', id)
+      .single();
+
+    if (testErr || !existingTest) {
+      return res.status(404).json({ error: 'Target test not found.' });
+    }
+
+    let addedCount = 0;
+
+    // 1. Link existing Question Bank items
+    if (Array.isArray(questionIds) && questionIds.length > 0) {
+      const { error: linkErr } = await supabaseAdmin
+        .from('questions')
+        .update({ test_id: id })
+        .in('id', questionIds);
+      if (linkErr) throw linkErr;
+      addedCount += questionIds.length;
+    }
+
+    // 2. Insert newly created/extracted questions
+    if (Array.isArray(newQuestions) && newQuestions.length > 0) {
+      const questionsToInsert = newQuestions.map(q => {
+        const rawType = q.question_pattern || q.type || 'MCQ';
+        const isNum = (rawType.toUpperCase() === 'INTEGER' || rawType.toUpperCase() === 'NUMERICAL');
+        const pat = isNum ? 'NUMERICAL' : 'MCQ';
+        return {
+          test_id: id,
+          subject: q.subject || 'Physics',
+          chapter: q.chapter || null,
+          subtopic: q.subtopic || null,
+          level: ['Easy', 'Medium', 'Hard'].includes(q.level) ? q.level : 'Medium',
+          exam_pattern: ['JEE Main', 'JEE Advanced', 'NEET'].includes(q.exam_pattern) ? q.exam_pattern : 'JEE Main',
+          question_pattern: pat,
+          text: sanitizeMathText(q.text),
+          options: Array.isArray(q.options) ? q.options.map(opt => {
+            if (typeof opt === 'string') return sanitizeMathText(opt);
+            if (typeof opt === 'object' && opt !== null) return { ...opt, text: sanitizeMathText(opt.text) };
+            return opt;
+          }) : [],
+          correct_answer: isNum ? String(q.correct_answer || '') : normalizeOptionLetter(q.correct_answer),
+          image_url: q.image_url || null,
+          sub_text: sanitizeMathText(q.sub_text) || null,
+          explanation: sanitizeMathText(q.explanation || q.solution) || null
+        };
+      });
+
+      let { error: insErr } = await supabaseAdmin.from('questions').insert(questionsToInsert);
+      if (insErr && (insErr.code === '42703' || insErr.message?.includes('question_pattern') || insErr.message?.includes('exam_pattern') || insErr.message?.includes('explanation') || insErr.message?.includes('subtopic') || insErr.message?.includes('level'))) {
+        const fallbackQs = questionsToInsert.map(({ explanation, subtopic, level, exam_pattern, question_pattern, ...rest }) => rest);
+        const { error: fbErr } = await supabaseAdmin.from('questions').insert(fallbackQs);
+        if (fbErr) throw fbErr;
+      } else if (insErr) {
+        throw insErr;
+      }
+      addedCount += questionsToInsert.length;
+    }
+
+    res.json({ success: true, testId: id, addedCount });
+  } catch (err) {
+    console.error('[APPEND_TEST_QUESTIONS_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to add questions to test.' });
+  }
+});
+
 // 7.10b Publish test (Approve and make live for students)
 app.post('/api/admin/tests/:id/publish', async (req, res) => {
   try {

@@ -527,6 +527,15 @@ export default function TestPaperPdfView() {
         <div className="flex items-center gap-3 flex-wrap">
           {/* Edit Paper Details Button */}
           <button
+            onClick={() => navigate(`/admin/add-test?testId=${test?.id || id}`)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1282a2]/20 hover:bg-[#1282a2]/35 text-cyan-200 border border-[#1282a2]/60 text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
+            title="Continue adding more questions from Bank, PDF, or Manual entry"
+          >
+            <span className="material-symbols-outlined text-base">add_circle</span>
+            <span>Add More Questions</span>
+          </button>
+
+          <button
             onClick={handleOpenEditPaper}
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-[#1282a2]/40 hover:border-[#1282a2] text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
             title="Edit Test Paper specifications (Title, Duration, Category)"
@@ -626,12 +635,21 @@ export default function TestPaperPdfView() {
                 </p>
               </div>
             </div>
-            <button
-              onClick={handleOpenEditPaper}
-              className="px-3 py-1.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-amber-900 font-bold text-xs border border-amber-400 transition-colors cursor-pointer shrink-0"
-            >
-              Edit Paper Info
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => navigate(`/admin/add-test?testId=${test?.id || id}`)}
+                className="px-3 py-1.5 rounded-lg bg-[#034078] hover:bg-[#1282a2] text-white font-bold text-xs border border-[#034078] transition-colors cursor-pointer inline-flex items-center gap-1"
+              >
+                <span className="material-symbols-outlined text-sm">add_circle</span>
+                <span>Add Questions</span>
+              </button>
+              <button
+                onClick={handleOpenEditPaper}
+                className="px-3 py-1.5 rounded-lg bg-amber-200 hover:bg-amber-300 text-amber-900 font-bold text-xs border border-amber-400 transition-colors cursor-pointer shrink-0"
+              >
+                Edit Paper Info
+              </button>
+            </div>
           </div>
         )}
 

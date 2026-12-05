@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import axios from 'axios';
 import { API_URL } from '../config/api';
@@ -20,7 +20,12 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
 export default function AddTestPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const resumeTestId = searchParams.get('testId');
+  const isContinuingTest = Boolean(resumeTestId);
   const { user } = useAuth();
+
+  const [resumedTestInfo, setResumedTestInfo] = useState(null);
 
   const manualTextRef = useRef(null);
   const manualSubTextRef = useRef(null);
@@ -693,12 +698,66 @@ export default function AddTestPage() {
     setClassifySource(null);
   };
 
+  useEffect(() => {
+    if (!resumeTestId) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await axios.get(`${API_URL}/api/admin/tests/${resumeTestId}/full`);
+        const t = res.data?.test || res.data;
+        const qs = res.data?.questions || t?.questions || [];
+        if (active && t) {
+          setResumedTestInfo({
+            id: t.id || resumeTestId,
+            title: t.title || 'Staged Test',
+            category: (t.category || '').replace('__draft', ''),
+            existingCount: qs.length
+          });
+          setNewTest(prev => ({
+            ...prev,
+            title: t.title || prev.title,
+            category: (t.category || prev.category).replace('__draft', ''),
+            duration_minutes: t.duration_minutes || prev.duration_minutes
+          }));
+        }
+      } catch (err) {
+        console.warn('[RESUME_TEST_LOAD_WARN]', err.message);
+      }
+    })();
+    return () => { active = false; };
+  }, [resumeTestId]);
+
   const handleSubmit = async (e, forceStatus = null) => {
     if (e && e.preventDefault) e.preventDefault();
     setAdding(true);
     setError(null);
     const chosenStatus = forceStatus || testStatus || 'draft';
     try {
+      const formattedNewQuestions = extractedQuestions.map(q => {
+        const rawQType = q.question_pattern || q.type || 'MCQ';
+        const isMCQ = (rawQType.toUpperCase() !== 'INTEGER' && rawQType.toUpperCase() !== 'NUMERICAL');
+        return {
+          ...q,
+          exam_pattern: q.exam_pattern || 'JEE Main',
+          question_pattern: isMCQ ? 'MCQ' : 'NUMERICAL',
+          type: isMCQ ? 'MCQ' : 'NUMERICAL',
+          correct_answer: isMCQ ? normalizeOptionLetter(q.correct_answer) : q.correct_answer
+        };
+      });
+
+      if (isContinuingTest) {
+        await axios.post(`${API_URL}/api/admin/tests/${resumeTestId}/questions`, {
+          questionIds: selectedQuestions.map(q => q.id),
+          newQuestions: formattedNewQuestions
+        });
+        setSuccess(true);
+        setSuccessMessage('Questions added to test! Returning to Proofreading Console…');
+        setTimeout(() => {
+          navigate(`/admin/test-paper/${resumeTestId}`);
+        }, 900);
+        return;
+      }
+
       // Convert the local datetime string to ISO 8601 with timezone offset
       const scheduledAtISO = newTest.scheduled_at
         ? new Date(newTest.scheduled_at).toISOString()
@@ -709,17 +768,7 @@ export default function AddTestPage() {
         scheduled_at: scheduledAtISO,
         created_by: user?.id,
         questionIds: selectedQuestions.map(q => q.id),
-        newQuestions: extractedQuestions.map(q => {
-          const rawQType = q.question_pattern || q.type || 'MCQ';
-          const isMCQ = (rawQType.toUpperCase() !== 'INTEGER' && rawQType.toUpperCase() !== 'NUMERICAL');
-          return {
-            ...q,
-            exam_pattern: q.exam_pattern || 'JEE Main',
-            question_pattern: isMCQ ? 'MCQ' : 'NUMERICAL',
-            type: isMCQ ? 'MCQ' : 'NUMERICAL',
-            correct_answer: isMCQ ? normalizeOptionLetter(q.correct_answer) : q.correct_answer
-          };
-        })
+        newQuestions: formattedNewQuestions
       });
 
       const createdTest = res.data?.result;
@@ -800,7 +849,37 @@ export default function AddTestPage() {
 
         <form onSubmit={handleSubmit} className="space-y-8">
 
-          {/* ── Card 1: Test Identity ── */}
+          {isContinuingTest ? (
+            <section className="bg-cyan-950/30 border border-[#1282a2]/50 rounded-2xl p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded bg-[#1282a2]/20 border border-[#1282a2]/40 text-cyan-300 text-[10px] font-mono font-bold uppercase tracking-wider">
+                    Continuing Test Preparation
+                  </span>
+                  {resumedTestInfo && (
+                    <span className="px-2.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 text-[10px] font-mono">
+                      Currently {resumedTestInfo.existingCount} Qs in paper
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-lg font-black text-white font-headline">
+                  {resumedTestInfo?.title || newTest.title || 'Staged Test'}
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Add more questions from Question Bank, PDF Extraction, or Manual Entry below, then append them directly to this paper.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate(`/admin/test-paper/${resumeTestId}`)}
+                className="px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-sm">arrow_back</span>
+                <span>Back to Proofreader</span>
+              </button>
+            </section>
+          ) : (
+          /* ── Card 1: Test Identity ── */
           <section className="bg-[#060913]/70 border border-[#034078]/40 rounded-2xl p-6 md:p-8 shadow-xl space-y-6">
             <h2 className="text-lg font-black text-white font-headline flex items-center gap-2">
               <span className="material-symbols-outlined text-[#1282a2]">edit_note</span>
@@ -936,6 +1015,7 @@ export default function AddTestPage() {
               </div>
             </div>
           </section>
+          )}
 
           {/* ── Card 2: Question Sources ── */}
           <section className="bg-[#060913]/70 border border-[#034078]/40 rounded-2xl p-6 md:p-8 shadow-xl space-y-6">
@@ -1911,6 +1991,7 @@ export default function AddTestPage() {
           </section>
 
           {/* ── Staging & Proofreading Notice ── */}
+          {!isContinuingTest && (
           <div className="bg-[#001f54]/80 border border-[#1282a2]/40 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl">
             <div className="flex items-start gap-3.5">
               <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 flex-shrink-0 mt-0.5 sm:mt-0">
@@ -1955,17 +2036,28 @@ export default function AddTestPage() {
               </button>
             </div>
           </div>
+          )}
 
           {/* ── Submit bar ── */}
           <div className="flex flex-col sm:flex-row gap-4 pb-8">
             <button
               type="button"
-              onClick={() => navigate('/admin')}
+              onClick={() => navigate(isContinuingTest ? `/admin/test-paper/${resumeTestId}` : '/admin')}
               className="px-6 py-4 rounded-xl border-2 border-[#034078]/60 bg-[#001f54]/40 text-[#fefcfb]/80 font-bold hover:border-[#1282a2]/50 hover:bg-[#034078]/40 hover:text-white transition-all active:scale-95 cursor-pointer text-center"
             >
-              Cancel
+              {isContinuingTest ? 'Back to Proofreader' : 'Cancel'}
             </button>
-            {testStatus === 'draft' ? (
+            {isContinuingTest ? (
+              <button
+                type="button"
+                onClick={(e) => handleSubmit(e)}
+                disabled={adding || success || totalSelectedCount === 0}
+                className="flex-1 py-4 bg-gradient-to-r from-[#1282a2] to-cyan-500 hover:brightness-110 text-slate-950 font-black rounded-xl shadow-lg active:scale-[0.98] transition-all disabled:opacity-50 flex items-center justify-center gap-3 text-sm uppercase tracking-wider cursor-pointer border-none"
+              >
+                <span className="material-symbols-outlined">{adding ? 'hourglass_top' : 'playlist_add_check'}</span>
+                {adding ? 'Adding Questions…' : `Append ${totalSelectedCount} Question(s) & Return to Proofreader`}
+              </button>
+            ) : testStatus === 'draft' ? (
               <button
                 type="button"
                 onClick={(e) => handleSubmit(e, 'draft')}
