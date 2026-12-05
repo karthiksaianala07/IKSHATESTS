@@ -180,15 +180,33 @@ export default function LatexRenderer({ text = '', className = '' }) {
           }
         }
 
-        // Render raw text with line breaks preserved
+        // Render raw text with line breaks and markdown images (![alt](url)) preserved
+        const imgSegments = part.split(/(!\[[^\]]*\]\([^)]+\))/g);
         return (
           <span key={index}>
-            {part.split('\n').map((line, lineIdx) => (
-              <React.Fragment key={lineIdx}>
-                {lineIdx > 0 && <br />}
-                {line}
-              </React.Fragment>
-            ))}
+            {imgSegments.map((seg, segIdx) => {
+              const imgMatch = seg.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+              if (imgMatch) {
+                return (
+                  <img
+                    key={segIdx}
+                    src={imgMatch[2]}
+                    alt={imgMatch[1] || 'Illustration'}
+                    className="max-h-72 w-auto object-contain rounded-lg border border-slate-700/60 bg-black/20 p-1 my-2 block"
+                  />
+                );
+              }
+              return (
+                <React.Fragment key={segIdx}>
+                  {seg.split('\n').map((line, lineIdx) => (
+                    <React.Fragment key={lineIdx}>
+                      {lineIdx > 0 && <br />}
+                      {line}
+                    </React.Fragment>
+                  ))}
+                </React.Fragment>
+              );
+            })}
           </span>
         );
       })}

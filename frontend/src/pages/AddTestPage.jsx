@@ -13,6 +13,7 @@ import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
 import { classifyQuestionLocally } from '../utils/questionClassifier';
 import ImageUploadDropZone from '../components/ImageUploadDropZone';
+import CollapsibleSolutionEditor from '../components/CollapsibleSolutionEditor';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
@@ -1576,28 +1577,13 @@ export default function AddTestPage() {
                     )}
                   </div>
 
-                  {/* Solution / Explanation Field */}
-                  <div className="space-y-2">
-                    <SmartMathInput
-                      mode="rich"
-                      label="Solution / Explanation (Optional, Smart Math Ribbon)"
-                      placeholder="e.g. Detailed formula breakdown..."
-                      value={manualQuestion.explanation || ''}
-                      onChange={(val) => setManualQuestion({ ...manualQuestion, explanation: val })}
-                      minHeight="80px"
-                    />
-                    {manualQuestion.explanation && (
-                      <div className="mt-2 p-3 bg-emerald-950/20 rounded-lg border border-emerald-500/30">
-                        <p className="text-[10px] uppercase font-bold text-emerald-400 mb-1 flex items-center gap-1">
-                          <span className="material-symbols-outlined text-xs">check_circle</span>
-                          Live Solution Preview:
-                        </p>
-                        <div className="text-sm text-white leading-relaxed">
-                          <LatexRenderer text={manualQuestion.explanation} />
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                  {/* Solution / Explanation Field (Collapsible: Text, Image, or Both) */}
+                  <CollapsibleSolutionEditor
+                    value={manualQuestion.explanation || ''}
+                    onChange={(val) => setManualQuestion({ ...manualQuestion, explanation: val })}
+                    placeholder="e.g. Detailed formula breakdown..."
+                    minHeight="80px"
+                  />
 
                   <button 
                     type="button" 
@@ -1908,27 +1894,14 @@ export default function AddTestPage() {
                         )}
                       </div>
 
-                      {/* Solution / Explanation for Staged Question */}
-                      <div className="mb-4 space-y-2">
-                        <SmartMathInput
-                          mode="rich"
-                          label="Solution / Explanation (Smart Math Ribbon)"
-                          placeholder="e.g. Detailed step-by-step solution or formula breakdown"
+                      {/* Solution / Explanation for Staged Question (Collapsible: Text, Image, or Both) */}
+                      <div className="mb-4">
+                        <CollapsibleSolutionEditor
                           value={eq.explanation || ''}
                           onChange={(val) => updateExtractedQuestion(i, 'explanation', val)}
+                          placeholder="e.g. Detailed step-by-step solution or formula breakdown"
                           minHeight="70px"
                         />
-                        {eq.explanation && (
-                          <div className="mt-2 p-2.5 bg-emerald-950/20 rounded-lg border border-emerald-500/30">
-                            <p className="text-[10px] uppercase font-bold text-emerald-400 mb-1 flex items-center gap-1">
-                              <span className="material-symbols-outlined text-xs">check_circle</span>
-                              Live Solution Preview:
-                            </p>
-                            <div className="text-xs text-white leading-relaxed font-medium">
-                              <LatexRenderer text={eq.explanation} />
-                            </div>
-                          </div>
-                        )}
                       </div>
                     </div>
                   ))}

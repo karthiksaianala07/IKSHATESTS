@@ -11,6 +11,9 @@ import AddTestPage from './AddTestPage';
 import QuestionBankDocumentUpload from '../components/QuestionBankDocumentUpload';
 import { Logo } from '../components/Logo';
 import { useAuth } from '../context/AuthContext';
+import { useTenant } from '../context/TenantContext';
+import finalLogo from '../assets/Final_Logo.png';
+import CollapsibleSolutionEditor from '../components/CollapsibleSolutionEditor';
 import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { normalizePastedMath } from '../utils/mathPasteNormalizer';
 import LatexRenderer from '../components/LatexRenderView';
@@ -54,6 +57,10 @@ export default function AdminPortal() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  let tenant = null;
+  try {
+    tenant = useTenant()?.tenant || null;
+  } catch (e) {}
 
   // Superadmin & Database Administrator privilege check
   const canManageAdmins = Boolean(
@@ -959,8 +966,8 @@ export default function AdminPortal() {
       <aside className={`w-72 fixed left-0 top-0 bottom-0 bg-[#060913] border-r border-slate-900/60 flex flex-col z-50 transition-transform duration-300 ease-in-out ${
         isMobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       }`}>
-        <div className="p-6 border-b border-slate-900/60 flex items-center justify-between">
-          <Logo className="h-10 w-auto" />
+        <div className="px-5 py-4 border-b border-slate-900/60 flex items-center justify-between gap-2">
+          <Logo layout="stacked" className="w-full" />
           <button
             onClick={() => setIsMobileSidebarOpen(false)}
             className="lg:hidden p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-900 transition-colors cursor-pointer"
@@ -1069,6 +1076,13 @@ export default function AdminPortal() {
             Sign Out
           </button>
         </div>
+        {tenant && (
+          <div className="px-4 py-2.5 border-t border-slate-900/60 flex items-center justify-center gap-2 opacity-65 hover:opacity-100 transition-opacity">
+            <span className="text-[10px] font-mono text-slate-500">Powered by</span>
+            <img src={finalLogo} alt="IkshaTests" className="h-4 w-4 rounded-[3px] object-cover" />
+            <span className="text-[11px] font-bold tracking-wider text-slate-300 uppercase">IkshaTests</span>
+          </div>
+        )}
       </aside>
 
       {/* ── Main Panel Content Wrapper ── */}
@@ -1990,27 +2004,11 @@ export default function AdminPortal() {
                             )}
                           </div>
 
-                          <div className="space-y-2">
-                            <SmartMathInput
-                              mode="rich"
-                              label="Step-by-Step Solution / Explanation (Optional, Smart Math Ribbon)"
-                              placeholder="e.g. Using the work-energy theorem: W = \Delta K = \frac{1}{2}mv^2..."
-                              value={newQuestion.explanation || ''}
-                              onChange={(val) => setNewQuestion({ ...newQuestion, explanation: val })}
-                              minHeight="75px"
-                            />
-                            {newQuestion.explanation && (
-                              <div className="mt-2 p-3 bg-emerald-950/20 rounded-lg border border-emerald-500/30">
-                                <p className="text-[10px] uppercase font-bold text-emerald-400 mb-1 flex items-center gap-1 font-mono">
-                                  <span className="material-symbols-outlined text-xs">check_circle</span>
-                                  Live Solution Preview:
-                                </p>
-                                <div className="text-xs text-slate-200 leading-relaxed">
-                                  <LatexRenderer text={newQuestion.explanation} />
-                                </div>
-                              </div>
-                            )}
-                          </div>
+                          <CollapsibleSolutionEditor
+                            value={newQuestion.explanation || ''}
+                            onChange={(val) => setNewQuestion({ ...newQuestion, explanation: val })}
+                            minHeight="75px"
+                          />
 
                           <button type="submit" disabled={uploading} className="w-full py-4 bg-primary hover:brightness-110 text-white font-black text-xs uppercase tracking-wider rounded-xl transition-all shadow-[0_0_15px_rgba(136,45,45,0.25)] border-none cursor-pointer">
                             Save Question to Database

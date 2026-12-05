@@ -11,7 +11,8 @@ export function Logo({
   titleClassName = "",
   subtitleClassName = "",
   forcePlatform = false,
-  title = null
+  title = null,
+  layout = "horizontal" // 'horizontal' | 'stacked'
 }) {
   let tenant = null;
   try {
@@ -28,8 +29,32 @@ export function Logo({
       logoSrc = saiVikashLogo;
     }
 
+    if (layout === 'stacked') {
+      return (
+        <div className={`flex flex-col items-start gap-1.5 cursor-pointer select-none min-w-0 max-w-full overflow-hidden group ${className}`}>
+          {logoSrc ? (
+            <img
+              src={logoSrc}
+              alt={tenant.name || "Institution"}
+              className={`h-9 w-auto max-w-full object-contain transition-all duration-300 group-hover:scale-[1.02] ${imgClassName}`}
+            />
+          ) : (
+            <div className="px-3 py-1 rounded bg-[#034078] text-white font-black text-sm flex items-center justify-center tracking-wider">
+              {tenant.code || 'INST'}
+            </div>
+          )}
+
+          {showText && (
+            <span className={`text-[10px] font-black uppercase tracking-[0.18em] text-[#00b4d8] leading-none truncate max-w-full ${titleClassName}`}>
+              {title || "CBT Platform"}
+            </span>
+          )}
+        </div>
+      );
+    }
+
     return (
-      <div className={`inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0 group ${className}`}>
+      <div className={`inline-flex items-center gap-2.5 cursor-pointer select-none shrink-0 min-w-0 max-w-full group ${className}`}>
         {logoSrc ? (
           <img 
             src={logoSrc} 
