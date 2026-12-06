@@ -169,8 +169,9 @@ export default function LatexRenderer({ text = '', className = '' }) {
         } else if (part.startsWith('$') && part.endsWith('$')) {
           const rawMath = part.slice(1, -1);
           let math = cleanLatexForKatex(rawMath);
-          if (/^_+$/.test(math)) {
-            return <span key={index}>{math}</span>;
+          const strippedBlank = math.replace(/^\\(?:displaystyle|textstyle)\s*/, '').trim();
+          if (/^_+$/.test(strippedBlank)) {
+            return <span key={index}>{strippedBlank}</span>;
           }
           if (/\\(?:frac|dfrac|lim|sum|prod|int|iint|iiint|oint)\b/.test(math) && !math.startsWith('\\displaystyle') && !math.startsWith('\\textstyle')) {
             math = `\\displaystyle ${math}`;
