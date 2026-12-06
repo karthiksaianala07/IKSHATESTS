@@ -41,6 +41,9 @@ function renderAtomHtml(latex) {
   if (!clean) {
     return '<span style="opacity:0.5;font-style:italic;font-size:0.85em;">[formula]</span>';
   }
+  if (/^_+$/.test(clean)) {
+    return escapeHtml(clean);
+  }
   clean = clean
     .replace(/\\begin\{align\*?\}/g, '\\begin{aligned}')
     .replace(/\\end\{align\*?\}/g, '\\end{aligned}');
@@ -106,12 +109,20 @@ function parseSegments(text) {
       innerLatex = rawMatch.slice(2, -2).trim();
     }
 
-    segments.push({
-      type: 'math',
-      content: innerLatex,
-      isBlock,
-      raw: rawMatch
-    });
+    const cleanInner = stripDisplayStyle(innerLatex);
+    if (/^_+$/.test(cleanInner)) {
+      segments.push({
+        type: 'text',
+        content: cleanInner
+      });
+    } else {
+      segments.push({
+        type: 'math',
+        content: innerLatex,
+        isBlock,
+        raw: rawMatch
+      });
+    }
     lastIdx = regex.lastIndex;
   }
 

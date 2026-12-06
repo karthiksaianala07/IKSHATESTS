@@ -1431,7 +1431,7 @@ export function autoDetectAndWrapLatex(text) {
             return true;
           };
 
-          const isSubSupTrigger = (t) => /[\^_]/.test(t);
+          const isSubSupTrigger = (t) => /[\^_]/.test(t) && !/_{2,}/.test(t);
 
           const isStopWord = (t) => STOP_WORDS.has(t.toLowerCase());
 
@@ -1492,6 +1492,7 @@ export function autoDetectAndWrapLatex(text) {
 
           const isMathCompatible = (t, tokIdx) => {
             if (braceDepthAt[tokIdx] > 0) return true;
+            if (/^_{2,}$/.test(t)) return false;
             if (/^\s+$/.test(t)) return true;
             if (t.startsWith('\\')) return isCommandTrigger(t);
             if (/^[0-9]+$/.test(t)) return true;

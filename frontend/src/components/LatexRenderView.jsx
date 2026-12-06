@@ -42,8 +42,8 @@ function autoWrapMath(text) {
     if (idx % 2 === 1) return part;
 
     // Contiguous token-based math scanner
-    // Split text into tokens: commands, words, symbols, spaces
-    const tokenRegex = /(\\[a-zA-Z]+|[a-zA-Z]+|[0-9+=\-<>/*.,()\[\]!|':]+|\s+|.)/g;
+    // Split text into tokens: fill-in-the-blank underscores, commands, words, symbols, spaces
+    const tokenRegex = /(_{2,}|\\[a-zA-Z]+|[a-zA-Z]+|[0-9+=\-<>/*.,()\[\]!|':]+|\s+|.)/g;
     const tokens = part.match(tokenRegex) || [];
 
     const isMathKeyword = (word) => {
@@ -53,6 +53,7 @@ function autoWrapMath(text) {
 
     const isMathCompatible = (token, depth) => {
       if (depth > 0) return true; // Inside {...}, everything belongs to the LaTeX command argument
+      if (/^_{2,}$/.test(token)) return false; // Fill-in-the-blank underscores are plain text, not subscripts
       if (/^\s+$/.test(token)) return true;
       if (/^[0-9+=\-<>/*.,()\[\]!|':]+$/.test(token)) return true;
       if (token.startsWith('\\')) return true;
@@ -168,6 +169,9 @@ export default function LatexRenderer({ text = '', className = '' }) {
         } else if (part.startsWith('$') && part.endsWith('$')) {
           const rawMath = part.slice(1, -1);
           let math = cleanLatexForKatex(rawMath);
+          if (/^_+$/.test(math)) {
+            return <span key={index}>{math}</span>;
+          }
           if (/\\(?:frac|dfrac|lim|sum|prod|int|iint|iiint|oint)\b/.test(math) && !math.startsWith('\\displaystyle') && !math.startsWith('\\textstyle')) {
             math = `\\displaystyle ${math}`;
           }
