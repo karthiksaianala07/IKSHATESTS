@@ -28,6 +28,84 @@ const getSafeSessionStorage = () => {
 };
 const safeSessionStorage = getSafeSessionStorage();
 
+// Deterministic per-student PRNG & Fisher-Yates shuffle (keeps TestPaperPdfView & master key unaffected)
+function hashSeed(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function createSeededRng(seedStr) {
+  let a = hashSeed(String(seedStr || 'default'));
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function fisherYatesShuffle(arr, rng) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function shuffleQuestionsForStudent(rawQuestions, seedStr) {
+  if (!Array.isArray(rawQuestions) || rawQuestions.length === 0) return [];
+  const rng = createSeededRng(seedStr);
+
+  // Tag each question with its original DB index
+  const tagged = rawQuestions.map((q, idx) => ({ ...q, _origIdx: idx }));
+
+  // Group by subject preserving section order, and shuffle questions within each subject
+  const subjectOrder = [];
+  const bySubject = {};
+  tagged.forEach((q) => {
+    const sub = q.subject || 'General';
+    if (!bySubject[sub]) {
+      bySubject[sub] = [];
+      subjectOrder.push(sub);
+    }
+    bySubject[sub].push(q);
+  });
+
+  const shuffledQuestions = subjectOrder.flatMap((sub) => fisherYatesShuffle(bySubject[sub], rng));
+
+  // Shuffle MCQ options per question and remap correct_answer locally
+  return shuffledQuestions.map((q) => {
+    const rawType = (q.question_pattern || q.type || 'MCQ').toUpperCase();
+    const isNumerical = rawType === 'NUMERICAL' || rawType === 'INTEGER';
+    if (isNumerical || !Array.isArray(q.options) || q.options.length <= 1) {
+      return q;
+    }
+
+    const optIndices = q.options.map((_, i) => i);
+    const optPerm = fisherYatesShuffle(optIndices, rng);
+    const shuffledOptions = optPerm.map((origOptIdx) => q.options[origOptIdx]);
+
+    const origKeyLetter = normalizeOptionLetter(q.correct_answer, 'MCQ');
+    const origKeyIdx = origKeyLetter ? origKeyLetter.charCodeAt(0) - 65 : -1;
+    const newKeyIdx = origKeyIdx >= 0 ? optPerm.indexOf(origKeyIdx) : -1;
+    const newCorrectAnswer = newKeyIdx !== -1 ? String.fromCharCode(65 + newKeyIdx) : q.correct_answer;
+
+    return {
+      ...q,
+      options: shuffledOptions,
+      correct_answer: newCorrectAnswer,
+      _origCorrectAnswer: q.correct_answer,
+      _optPerm: optPerm
+    };
+  });
+}
+
 const fallbackQuestions = [
   { id: 1, subject: "Physics", type: "MCQ", text: "A particle is moving in a circle of radius R with a constant speed v. What is the magnitude of average velocity after it has moved by an angle θ?", options: ["2v sin(θ/2) / θ", "v sin(θ)", "v cos(θ)", "v sin(θ/2)"], correct_answer: "0" },
   { id: 2, subject: "Physics", type: "NUMERICAL", text: "A car accelerates from rest at a constant rate 'a' for some time, after which it decelerates at a constant rate 'b' to come to rest. If total time elapsed is t, what is the maximum velocity acquired by car in terms of a, b, and t? (Enter 12 for demo)", correct_answer: "12" },
@@ -86,10 +164,12 @@ export default function TestConsole() {
   const stopWebcam = () => {};
 
   useEffect(() => {
+    const studentSeed = `${user?.id || user?.email || 'guest'}::${id}`;
     // Fetch test questions
     axios.get(`${API_URL}/api/tests/${id}`)
       .then(res => {
-        setMockQuestions(res.data.questions);
+        const shuffled = shuffleQuestionsForStudent(res.data.questions || [], studentSeed);
+        setMockQuestions(shuffled);
         setDbTestId(res.data.testId);
         setTestTitle(res.data.title || '');
         if (res.data.scheduled_at) {
@@ -101,7 +181,7 @@ export default function TestConsole() {
           if (cached) savedAnswers = JSON.parse(cached);
         } catch {}
         setAnswers(savedAnswers);
-        setStatus(res.data.questions.map((_, i) => {
+        setStatus(shuffled.map((_, i) => {
           if (savedAnswers[i] !== undefined) return 'ANSWERED';
           return i === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
         }));
@@ -109,7 +189,8 @@ export default function TestConsole() {
       })
       .catch(err => {
         console.warn("Failed to fetch live API payload. Activating fallback demo exam payload.", err);
-        setMockQuestions(fallbackQuestions);
+        const shuffledFallback = shuffleQuestionsForStudent(fallbackQuestions, studentSeed);
+        setMockQuestions(shuffledFallback);
         setDbTestId("mock-demo-uuid-1234");
         let savedAnswers = {};
         try {
@@ -117,13 +198,13 @@ export default function TestConsole() {
           if (cached) savedAnswers = JSON.parse(cached);
         } catch {}
         setAnswers(savedAnswers);
-        setStatus(fallbackQuestions.map((_, i) => {
+        setStatus(shuffledFallback.map((_, i) => {
           if (savedAnswers[i] !== undefined) return 'ANSWERED';
           return i === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
         }));
         setIsLoadingTest(false);
       });
-  }, [id]);
+  }, [id, user?.id, user?.email]);
 
   // Persist answers locally during the exam so refreshing or connection blips never lose student progress
   useEffect(() => {
@@ -382,6 +463,23 @@ export default function TestConsole() {
       });
     }
 
+    // Map shuffled answers back to original unshuffled question indices & option letters for DB/analytics
+    const canonicalAnswers = {};
+    mockQuestions.forEach((q, shuffledIdx) => {
+      const ans = answers[shuffledIdx];
+      if (ans === undefined || ans === null || String(ans).trim() === '') return;
+      const targetIdx = typeof q._origIdx === 'number' ? q._origIdx : shuffledIdx;
+      if (Array.isArray(q._optPerm)) {
+        const letter = normalizeOptionLetter(ans, 'MCQ');
+        const newOptIdx = letter ? letter.charCodeAt(0) - 65 : -1;
+        if (newOptIdx >= 0 && newOptIdx < q._optPerm.length) {
+          canonicalAnswers[targetIdx] = String.fromCharCode(65 + q._optPerm[newOptIdx]);
+          return;
+        }
+      }
+      canonicalAnswers[targetIdx] = ans;
+    });
+
     const payload = {
       testId: dbTestId || id,
       userId: user?.id || null,
@@ -390,7 +488,7 @@ export default function TestConsole() {
       correctCount: correct,
       wrongCount: wrong,
       skippedCount: unattempted,
-      answers: answers,
+      answers: canonicalAnswers,
       proctoring: {
         seb_verified: false,
         seb_bypassed: false,
@@ -1015,7 +1113,7 @@ export default function TestConsole() {
                 )}
                 
                 <div className="grid grid-cols-1 gap-4 mt-8">
-                  {(q.question_pattern || q.type) === 'MCQ' ? (
+                  {!['NUMERICAL', 'INTEGER'].includes((q.question_pattern || q.type || '').toUpperCase()) && Array.isArray(q.options) && q.options.length > 0 ? (
                     q.options.map((opt, i) => {
                       const isObject = typeof opt === 'object';
                       const rawText = isObject ? opt.text : opt;
@@ -1053,14 +1151,23 @@ export default function TestConsole() {
                     })
                   ) : (
                     <div className="max-w-md">
-                      <p className="text-xs font-bold uppercase text-gray-400 mb-2">Numerical Input</p>
+                      <p className="text-xs font-bold uppercase text-gray-400 mb-2">Numerical / Integer Input</p>
                       <input 
-                        type="text" 
-                        placeholder="Value..." 
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="Enter integer, negative, or decimal (e.g. -12, 3.14)..." 
                         className="w-full p-4 bg-gray-50 border-2 border-gray-200 rounded-xl focus:border-[#006397] focus:outline-none text-xl font-bold text-gray-800 shadow-inner"
                         value={answers[currentQ] || ''}
-                        onChange={(e) => setAnswers({...answers, [currentQ]: e.target.value})}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '' || /^-?\d*\.?\d*$/.test(val)) {
+                            setAnswers({ ...answers, [currentQ]: val });
+                          }
+                        }}
                       />
+                      <p className="text-[11px] text-gray-500 mt-1.5 font-medium">
+                        Supports positive, negative (e.g. <span className="font-mono font-bold">-5</span>), and decimal numbers (e.g. <span className="font-mono font-bold">2.5</span>, <span className="font-mono font-bold">-0.75</span>).
+                      </p>
                     </div>
                   )}
                 </div>

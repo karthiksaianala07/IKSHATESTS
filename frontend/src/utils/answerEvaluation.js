@@ -44,7 +44,13 @@ export const checkAnswer = (studentAnswer, questionOrKey, questionObj = null) =>
     ? questionOrKey.correct_answer
     : questionOrKey;
 
-  const qType = (questionObj?.type || questionOrKey?.type || 'MCQ').toUpperCase();
+  const qType = (
+    questionObj?.question_pattern ||
+    questionObj?.type ||
+    questionOrKey?.question_pattern ||
+    questionOrKey?.type ||
+    'MCQ'
+  ).toUpperCase();
   const sa = String(studentAnswer).trim();
   const ca = String(rawKey || '').trim();
 
