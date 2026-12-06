@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTenant } from '../context/TenantContext';
 import { Logo } from '../components/Logo';
 
 
@@ -51,6 +52,10 @@ function WhyChooseUsCard({ children, title, icon, activeGlow }) {
 // ── Main Page Component ──
 export default function Home() {
   const { user, logout } = useAuth();
+  let tenant = null;
+  try {
+    tenant = useTenant()?.tenant || null;
+  } catch (e) {}
   const [scrollY, setScrollY] = useState(0);
   const [activeTheme, setActiveTheme] = useState('orange'); // Initial state matches 0-250px range (orange)
 
@@ -204,8 +209,17 @@ export default function Home() {
         <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-8 text-center md:text-left">
           
           <div className="flex flex-col items-center md:items-start gap-3">
-            <div className="flex items-center gap-3">
-              <Logo className="h-9 sm:h-10 w-auto" />
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              {tenant ? (
+                <>
+                  <Logo showText={false} className="h-9 sm:h-10 w-auto" />
+                  <span className="text-lg sm:text-xl font-black text-[#fefcfb] tracking-tight uppercase whitespace-nowrap">
+                    CBT Platform
+                  </span>
+                </>
+              ) : (
+                <Logo className="h-9 sm:h-10 w-auto" />
+              )}
             </div>
             <p className="text-xs text-[#fefcfb]/70 font-medium max-w-sm">
               High-accuracy educational mock consoles and diagnostic behavioral reporting for all exams.
@@ -220,8 +234,25 @@ export default function Home() {
             <Link to="/login" className="hover:text-[#fefcfb] transition-colors font-bold text-[#1282a2]">Student Portal</Link>
           </div>
 
-          <div className="text-[10px] sm:text-[11px] text-[#fefcfb]/50 font-mono tracking-wider uppercase">
-            © 2026 IKSHATESTS // ALL RIGHTS RESERVED
+          <div className="flex flex-col items-center md:items-end gap-2">
+            {tenant && (
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] sm:text-xs font-semibold tracking-wider text-slate-300 lowercase">
+                  powered by
+                </span>
+                <Link to="/" className="inline-flex items-center hover:opacity-90 transition-opacity">
+                  <Logo
+                    forcePlatform={true}
+                    className="h-7 sm:h-8 w-auto gap-2"
+                    titleClassName="!text-[14px] sm:!text-[15px]"
+                    subtitleClassName="!text-[9.5px] sm:!text-[10px]"
+                  />
+                </Link>
+              </div>
+            )}
+            <div className="text-[10px] sm:text-[11px] text-[#fefcfb]/50 font-mono tracking-wider uppercase">
+              © 2026 IKSHATESTS // ALL RIGHTS RESERVED
+            </div>
           </div>
 
         </div>
