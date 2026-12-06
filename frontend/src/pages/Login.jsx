@@ -168,7 +168,7 @@ export default function Login() {
                     <img
                       src={tenantLogoSrc}
                       alt={tenant.name || "Institution Logo"}
-                      className="h-8 sm:h-10 md:h-11 w-auto max-w-[210px] sm:max-w-[250px] object-contain rounded-md shadow-sm"
+                      className="h-[35px] sm:h-11 md:h-12 w-auto max-w-[231px] sm:max-w-[275px] object-contain rounded-md shadow-sm"
                     />
                   ) : (
                     <span className="text-xl sm:text-2xl font-black text-[#00b4d8] uppercase">
