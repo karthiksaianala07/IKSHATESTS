@@ -243,9 +243,9 @@ export default function Home() {
                 <Link to="/" className="inline-flex items-center hover:opacity-90 transition-opacity">
                   <Logo
                     forcePlatform={true}
-                    className="h-7 sm:h-8 w-auto gap-2"
-                    titleClassName="!text-[14px] sm:!text-[15px]"
-                    subtitleClassName="!text-[9.5px] sm:!text-[10px]"
+                    className="h-9 sm:h-10 w-auto gap-2.5"
+                    titleClassName="!text-[16px] sm:!text-[18px]"
+                    subtitleClassName="!text-[10.5px] sm:!text-[11px]"
                   />
                 </Link>
               </div>
