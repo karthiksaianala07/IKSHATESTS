@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import LatexRenderer from './LatexRenderView';
+import { checkAnswer, normalizeOptionLetter } from '../utils/answerEvaluation';
 
 export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}, onClose }) {
   // Filter questions that were incorrect or unattempted in original attempt
@@ -7,7 +9,7 @@ export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}
     if (studentAns === undefined || studentAns === null || String(studentAns).trim() === '') {
       return true; // Unattempted
     }
-    return String(studentAns) !== String(q.correct_answer); // Wrong answer
+    return !checkAnswer(studentAns, q); // Wrong answer
   });
 
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -26,10 +28,12 @@ export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}
 
   const handleNumericalInput = (val) => {
     if (isSubmitted) return;
-    setReattemptAnswers(prev => ({
-      ...prev,
-      [currentIndex]: val
-    }));
+    if (val === '' || /^-?\d*\.?\d*$/.test(val)) {
+      setReattemptAnswers(prev => ({
+        ...prev,
+        [currentIndex]: val
+      }));
+    }
   };
 
   // Calculate results on reattempt submit
@@ -42,7 +46,7 @@ export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}
     missedQuestions.forEach((q, idx) => {
       const ans = reattemptAnswers[idx];
       if (ans !== undefined && ans !== null && String(ans).trim() !== '') {
-        if (String(ans) === String(q.correct_answer)) {
+        if (checkAnswer(ans, q)) {
           reattemptScore += 4;
           reattemptCorrect++;
         } else {
@@ -134,9 +138,9 @@ export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}
 
               {/* Question Text */}
               <div className="bg-[#001f54]/80 p-6 rounded-2xl border border-[#034078]/30 space-y-4">
-                <p className="text-lg font-medium text-white leading-relaxed font-headline">
-                  {currentQ.text}
-                </p>
+                <div className="text-lg font-medium text-white leading-relaxed font-headline">
+                  <LatexRenderer text={currentQ.text} />
+                </div>
                 {currentQ.image_url && (
                   <img 
                     src={currentQ.image_url} 
@@ -145,34 +149,41 @@ export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}
                   />
                 )}
                 {currentQ.sub_text && (
-                  <p className="text-sm text-[#fefcfb]">{currentQ.sub_text}</p>
+                  <div className="text-sm text-[#fefcfb]">
+                    <LatexRenderer text={currentQ.sub_text} />
+                  </div>
                 )}
               </div>
 
               {/* Options or Input */}
-              {(currentQ.question_pattern || currentQ.type)?.toUpperCase() === 'NUMERICAL' ? (
+              {['NUMERICAL', 'INTEGER'].includes((currentQ.question_pattern || currentQ.type || '').toUpperCase()) || !Array.isArray(currentQ.options) || currentQ.options.length === 0 ? (
                 <div className="space-y-2">
                   <label className="text-xs text-[#fefcfb] font-bold uppercase tracking-wider">Your Numerical Answer:</label>
                   <input 
-                    type="text" 
+                    type="text"
+                    inputMode="decimal"
                     disabled={isSubmitted}
                     value={reattemptAnswers[currentIndex] || ''}
                     onChange={(e) => handleNumericalInput(e.target.value)}
-                    placeholder="Enter value..."
+                    placeholder="Enter integer, negative, or decimal..."
                     className="w-full max-w-xs px-4 py-3 bg-[#0a1128] border border-[#034078]/40 rounded-xl text-white font-bold text-lg outline-none focus:ring-2 focus:ring-[#1282a2]"
                   />
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {(currentQ.options || []).map((opt, optIdx) => {
+                    const isObj = typeof opt === 'object' && opt !== null;
+                    const optText = isObj ? (opt.text || '') : String(opt || '');
+                    const optImg = isObj ? opt.image_url : null;
+                    const optLetter = String.fromCharCode(65 + optIdx);
                     const isSelected = reattemptAnswers[currentIndex] === optIdx;
-                    const isCorrect = isSubmitted && String(optIdx) === String(currentQ.correct_answer);
+                    const isCorrect = isSubmitted && checkAnswer(optLetter, currentQ);
                     const isWrong = isSubmitted && isSelected && !isCorrect;
 
                     let bgClass = "bg-[#001f54]/70 border-[#034078]/30 hover:border-[#1282a2]/60 text-[#fefcfb]";
                     if (isSelected) bgClass = "bg-[#1282a2]/20 border-[#1282a2] text-white shadow-md ring-1 ring-[#1282a2]";
                     if (isSubmitted) {
-                      if (isCorrect) bgClass = "bg-[#034078]/30 border-[#034078] text-white ring-2 ring-[#034078]";
+                      if (isCorrect) bgClass = "bg-emerald-950/70 border-emerald-500 text-white ring-2 ring-emerald-500";
                       else if (isWrong) bgClass = "bg-red-950/80 border-red-500 text-red-200 ring-2 ring-red-500";
                     }
 
@@ -181,12 +192,19 @@ export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}
                         key={optIdx}
                         disabled={isSubmitted}
                         onClick={() => handleOptionSelect(optIdx)}
-                        className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer ${bgClass}`}
+                        className={`p-4 rounded-xl border text-left transition-all flex flex-col gap-2 cursor-pointer ${bgClass}`}
                       >
-                        <span className="w-6 h-6 rounded-full bg-[#001f54] text-xs font-bold flex items-center justify-center shrink-0 border border-[#034078]/40 text-white">
-                          {String.fromCharCode(65 + optIdx)}
-                        </span>
-                        <span className="text-sm font-medium pt-0.5">{opt}</span>
+                        <div className="flex items-start gap-3">
+                          <span className="w-6 h-6 rounded-full bg-[#001f54] text-xs font-bold flex items-center justify-center shrink-0 border border-[#034078]/40 text-white">
+                            {optLetter}
+                          </span>
+                          <span className="text-sm font-medium pt-0.5">
+                            <LatexRenderer text={optText} />
+                          </span>
+                        </div>
+                        {optImg && (
+                          <img src={optImg} alt={`Option ${optLetter}`} className="max-h-36 object-contain rounded-lg ml-9 border border-[#034078]/40 bg-black/20 p-1" />
+                        )}
                       </button>
                     );
                   })}
@@ -199,9 +217,9 @@ export function ReattemptModal({ testTitle, questions = [], originalAnswers = {}
                   <div className="flex items-center gap-2 text-[#1282a2] font-bold text-sm">
                     <span className="material-symbols-outlined text-base">check_circle</span>
                     Correct Answer: {
-                      currentQ.type?.toUpperCase() === 'NUMERICAL'
+                      ['NUMERICAL', 'INTEGER'].includes((currentQ.question_pattern || currentQ.type || '').toUpperCase())
                         ? currentQ.correct_answer
-                        : `Option ${String.fromCharCode(65 + parseInt(currentQ.correct_answer))}`
+                        : `Option ${normalizeOptionLetter(currentQ.correct_answer, 'MCQ')}`
                     }
                   </div>
                 </div>
