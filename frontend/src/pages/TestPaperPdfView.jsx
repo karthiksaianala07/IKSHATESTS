@@ -21,6 +21,12 @@ export default function TestPaperPdfView() {
   const [actionSuccess, setActionSuccess] = useState(null);
   const [actionError, setActionError] = useState(null);
 
+  // Question Reorder State
+  const [draggedQuestionId, setDraggedQuestionId] = useState(null);
+  const [dragOverQuestionId, setDragOverQuestionId] = useState(null);
+  const [reordering, setReordering] = useState(false);
+  const [orderInputs, setOrderInputs] = useState({});
+
   // Paper Details Edit State
   const [showEditPaperModal, setShowEditPaperModal] = useState(false);
   const [paperEditData, setPaperEditData] = useState({ title: '', duration_minutes: 180, category: '' });
@@ -533,6 +539,112 @@ export default function TestPaperPdfView() {
     }
   };
 
+  // ── Question Reordering Helpers (Preview/Print only; Exam Console unaffected) ──
+  const getSectionGroupedQuestions = (list) => {
+    const map = {};
+    (list || []).forEach(q => {
+      const sub = q.subject || 'General Section';
+      if (!map[sub]) map[sub] = [];
+      map[sub].push(q);
+    });
+    const keys = Object.keys(map);
+    return { map, keys, ordered: keys.flatMap(k => map[k]) };
+  };
+
+  const persistQuestionOrder = async (nextOrderedQuestions) => {
+    if (!test?.id) return;
+    const previousQuestions = questions;
+    setQuestions(nextOrderedQuestions);
+    setReordering(true);
+    setActionError(null);
+    try {
+      await axios.patch(`${API_URL}/api/admin/tests/${test.id}/question-order`, {
+        questionOrder: nextOrderedQuestions.map(q => q.id)
+      });
+      setActionSuccess('Question order updated (Exam Console display remains unaffected).');
+      setTimeout(() => setActionSuccess(null), 3500);
+    } catch (err) {
+      console.error('Save question order error:', err);
+      setQuestions(previousQuestions);
+      setActionError(err.response?.data?.error || err.message || 'Failed to save question order');
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const reorderWithinSubject = (sourceId, targetIndexInSubject) => {
+    const { map, keys, ordered } = getSectionGroupedQuestions(questions);
+    const sourceQ = ordered.find(item => String(item.id) === String(sourceId));
+    if (!sourceQ) return;
+
+    const subjectName = sourceQ.subject || 'General Section';
+    const subjectList = [...(map[subjectName] || [])];
+    const currentIdx = subjectList.findIndex(item => String(item.id) === String(sourceId));
+    if (currentIdx === -1) return;
+
+    const clampedTarget = Math.max(0, Math.min(subjectList.length - 1, targetIndexInSubject));
+    if (currentIdx === clampedTarget) return;
+
+    const [moved] = subjectList.splice(currentIdx, 1);
+    subjectList.splice(clampedTarget, 0, moved);
+    map[subjectName] = subjectList;
+
+    const nextOrdered = keys.flatMap(k => map[k]);
+    persistQuestionOrder(nextOrdered);
+  };
+
+  const handleQuestionNumberSubmit = (q, rawValue, sectionStart, sectionEnd) => {
+    const parsed = parseInt(String(rawValue).trim(), 10);
+    if (Number.isNaN(parsed)) return;
+    const clampedGlobal = Math.max(sectionStart, Math.min(sectionEnd, parsed));
+    reorderWithinSubject(q.id, clampedGlobal - sectionStart);
+  };
+
+  const handleDragStart = (e, q) => {
+    setDraggedQuestionId(q.id);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(q.id));
+    }
+  };
+
+  const handleDragOver = (e, targetQ) => {
+    if (!draggedQuestionId || String(draggedQuestionId) === String(targetQ.id)) return;
+    const draggedQ = questions.find(item => String(item.id) === String(draggedQuestionId));
+    if (!draggedQ) return;
+    const draggedSub = draggedQ.subject || 'General Section';
+    const targetSub = targetQ.subject || 'General Section';
+    if (draggedSub !== targetSub) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    if (String(dragOverQuestionId) !== String(targetQ.id)) {
+      setDragOverQuestionId(targetQ.id);
+    }
+  };
+
+  const handleDrop = (e, targetQ) => {
+    e.preventDefault();
+    if (!draggedQuestionId || String(draggedQuestionId) === String(targetQ.id)) {
+      setDraggedQuestionId(null);
+      setDragOverQuestionId(null);
+      return;
+    }
+    const { map } = getSectionGroupedQuestions(questions);
+    const targetSub = targetQ.subject || 'General Section';
+    const subjectList = map[targetSub] || [];
+    const targetIdxInSub = subjectList.findIndex(item => String(item.id) === String(targetQ.id));
+    if (targetIdxInSub !== -1) {
+      reorderWithinSubject(draggedQuestionId, targetIdxInSub);
+    }
+    setDraggedQuestionId(null);
+    setDragOverQuestionId(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedQuestionId(null);
+    setDragOverQuestionId(null);
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-slate-700">
@@ -561,13 +673,7 @@ export default function TestPaperPdfView() {
   }
 
   // Group questions by subject if multiple subjects exist
-  const subjectsMap = {};
-  questions.forEach(q => {
-    const sub = q.subject || 'General Section';
-    if (!subjectsMap[sub]) subjectsMap[sub] = [];
-    subjectsMap[sub].push(q);
-  });
-  const subjectKeys = Object.keys(subjectsMap);
+  const { map: subjectsMap, keys: subjectKeys, ordered: orderedQuestions } = getSectionGroupedQuestions(questions);
 
   const isDraft = test?.status === 'draft' || (test?.category && test.category.includes('__draft'));
 
@@ -840,28 +946,81 @@ export default function TestPaperPdfView() {
 
                 {/* Questions in this subject */}
                 <div className="space-y-6">
-                  {subjectQuestions.map((q, qIndex) => {
-                    const globalIndex = questions.indexOf(q) + 1;
-                    const rawType = q.question_pattern || q.type;
-                    const isNumerical = rawType?.toUpperCase() === 'NUMERICAL' || rawType?.toUpperCase() === 'INTEGER';
-                    const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+                  {(() => {
+                    const sectionStart = subjectQuestions.length > 0 ? orderedQuestions.indexOf(subjectQuestions[0]) + 1 : 1;
+                    const sectionEnd = sectionStart + subjectQuestions.length - 1;
+                    return subjectQuestions.map((q, qIndex) => {
+                      const globalIndex = orderedQuestions.indexOf(q) + 1;
+                      const rawType = q.question_pattern || q.type;
+                      const isNumerical = rawType?.toUpperCase() === 'NUMERICAL' || rawType?.toUpperCase() === 'INTEGER';
+                      const hasOptions = Array.isArray(q.options) && q.options.length > 0;
+                      const isDragging = String(draggedQuestionId) === String(q.id);
+                      const isDragOver = String(dragOverQuestionId) === String(q.id);
 
-                    return (
-                      <article 
-                        key={q.id || qIndex} 
-                        className="p-5 rounded-xl border border-slate-200 bg-white break-inside-avoid print:border-slate-300 print:p-4 print:mb-4 shadow-sm relative group hover:border-[#1282a2]/40 transition-colors"
-                        style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}
-                      >
-                        {/* Question Header & Proofreading Edit Actions */}
-                        <div className="flex items-start justify-between gap-3 mb-2.5">
-                          <div className="flex items-center gap-2">
-                            <span className="w-7 h-7 rounded-lg bg-[#16425b] text-white flex items-center justify-center font-black text-xs shrink-0 shadow-sm">
-                              {globalIndex}
-                            </span>
-                            <span className="text-xs font-black uppercase text-[#16425b] tracking-wider">
-                              Question {globalIndex}
-                            </span>
-                          </div>
+                      return (
+                        <article 
+                          key={q.id || qIndex}
+                          draggable={!reordering}
+                          onDragStart={(e) => handleDragStart(e, q)}
+                          onDragOver={(e) => handleDragOver(e, q)}
+                          onDrop={(e) => handleDrop(e, q)}
+                          onDragEnd={handleDragEnd}
+                          className={`p-5 rounded-xl border bg-white break-inside-avoid print:border-slate-300 print:p-4 print:mb-4 shadow-sm relative group transition-all ${
+                            isDragOver
+                              ? 'border-[#1282a2] ring-2 ring-[#1282a2]/50 bg-cyan-50/30'
+                              : 'border-slate-200 hover:border-[#1282a2]/40'
+                          } ${isDragging ? 'opacity-50' : ''}`}
+                          style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}
+                        >
+                          {/* Question Header & Proofreading Edit Actions */}
+                          <div className="flex items-start justify-between gap-3 mb-2.5">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="no-print material-symbols-outlined text-base text-slate-400 hover:text-[#1282a2] cursor-grab active:cursor-grabbing select-none"
+                                title="Drag to reorder within this section"
+                              >
+                                drag_indicator
+                              </span>
+                              <span className="hidden print:flex w-7 h-7 rounded-lg bg-[#16425b] text-white items-center justify-center font-black text-xs shrink-0 shadow-sm">
+                                {globalIndex}
+                              </span>
+                              <input
+                                type="number"
+                                min={sectionStart}
+                                max={sectionEnd}
+                                disabled={reordering}
+                                value={orderInputs[q.id] !== undefined ? orderInputs[q.id] : globalIndex}
+                                onChange={(e) => setOrderInputs(prev => ({ ...prev, [q.id]: e.target.value }))}
+                                onBlur={() => {
+                                  if (orderInputs[q.id] !== undefined) {
+                                    handleQuestionNumberSubmit(q, orderInputs[q.id], sectionStart, sectionEnd);
+                                    setOrderInputs(prev => {
+                                      const next = { ...prev };
+                                      delete next[q.id];
+                                      return next;
+                                    });
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.currentTarget.blur();
+                                  } else if (e.key === 'Escape') {
+                                    setOrderInputs(prev => {
+                                      const next = { ...prev };
+                                      delete next[q.id];
+                                      return next;
+                                    });
+                                    e.currentTarget.blur();
+                                  }
+                                }}
+                                className="no-print w-12 h-7 rounded-lg bg-[#16425b] text-white text-center font-black text-xs border border-[#1282a2]/50 focus:outline-none focus:ring-2 focus:ring-[#1282a2] shadow-sm"
+                                title={`Change Question No. (${sectionStart}–${sectionEnd}) and press Enter`}
+                                aria-label={`Question number for question ${globalIndex}`}
+                              />
+                              <span className="text-xs font-black uppercase text-[#16425b] tracking-wider">
+                                Question {globalIndex}
+                              </span>
+                            </div>
 
                           <div className="flex items-center gap-2">
                             <div className="flex items-center gap-2 text-[10px] font-mono">
@@ -978,8 +1137,9 @@ export default function TestPaperPdfView() {
                           </div>
                         )}
                       </article>
-                    );
-                  })}
+                      );
+                    });
+                  })()}
                 </div>
               </section>
             );
@@ -998,7 +1158,7 @@ export default function TestPaperPdfView() {
 
           <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm">
             <div className="grid grid-cols-5 sm:grid-cols-10 gap-px bg-slate-200 text-center text-xs">
-              {questions.map((q, idx) => {
+              {orderedQuestions.map((q, idx) => {
                 const ans = q.correct_answer || '—';
                 return (
                   <div key={idx} className="bg-white p-2 flex flex-col items-center justify-center">
@@ -1025,7 +1185,7 @@ export default function TestPaperPdfView() {
             </div>
 
             <div className="space-y-4">
-              {questions.map((q, idx) => {
+              {orderedQuestions.map((q, idx) => {
                 const isNumerical = (q.question_pattern || q.type)?.toUpperCase() === 'NUMERICAL' || (q.question_pattern || q.type)?.toUpperCase() === 'INTEGER';
                 return (
                   <article 

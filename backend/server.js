@@ -3577,6 +3577,44 @@ app.post('/api/admin/migrate-categories', async (req, res) => {
 // 7.14 Exam Series CRUD and Management System
 // ----------------------------------------------------
 const seriesFilePath = path.join(__dirname, 'custom_series.json');
+const questionOrdersFilePath = path.join(__dirname, 'test_question_orders.json');
+
+function getStoredQuestionOrders() {
+  try {
+    if (fs.existsSync(questionOrdersFilePath)) {
+      const data = fs.readFileSync(questionOrdersFilePath, 'utf8');
+      const parsed = JSON.parse(data);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    }
+  } catch (err) {
+    console.error('[QUESTION_ORDER_STORAGE] Failed to read:', err.message);
+  }
+  return {};
+}
+
+function saveStoredQuestionOrders(map) {
+  try {
+    fs.writeFileSync(questionOrdersFilePath, JSON.stringify(map, null, 2), 'utf8');
+  } catch (err) {
+    console.error('[QUESTION_ORDER_STORAGE] Failed to write:', err.message);
+  }
+}
+
+function applyQuestionOrder(questions, questionOrder) {
+  if (!Array.isArray(questions) || !Array.isArray(questionOrder) || questionOrder.length === 0) {
+    return questions || [];
+  }
+  const indexMap = new Map();
+  questionOrder.forEach((qid, idx) => {
+    if (qid !== undefined && qid !== null) indexMap.set(String(qid), idx);
+  });
+  return [...questions].sort((a, b) => {
+    const idxA = indexMap.has(String(a.id)) ? indexMap.get(String(a.id)) : Number.MAX_SAFE_INTEGER;
+    const idxB = indexMap.has(String(b.id)) ? indexMap.get(String(b.id)) : Number.MAX_SAFE_INTEGER;
+    if (idxA !== idxB) return idxA - idxB;
+    return 0;
+  });
+}
 
 const DEFAULT_SERIES = [
   {
@@ -3799,13 +3837,61 @@ app.get('/api/admin/tests/:id/full', async (req, res) => {
       is_closed: isClosed
     };
 
+    const savedOrdersMap = getStoredQuestionOrders();
+    const savedOrder = Array.isArray(test.question_order)
+      ? test.question_order
+      : (Array.isArray(savedOrdersMap[String(test.id)]) ? savedOrdersMap[String(test.id)] : null);
+    const orderedQuestions = applyQuestionOrder(questions || [], savedOrder);
+
     res.json({
       test: normalizedTest,
-      questions: questions || []
+      questions: orderedQuestions
     });
   } catch (err) {
     console.error('[GET_TEST_FULL_ERROR]', err.message);
     res.status(500).json({ error: 'Failed to fetch full test blueprint' });
+  }
+});
+
+// 7.16 Persist custom question order for Staged Test Preview (does NOT affect Exam Console /api/tests/:id)
+app.patch('/api/admin/tests/:id/question-order', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { questionOrder } = req.body;
+    if (!Array.isArray(questionOrder)) {
+      return res.status(400).json({ error: 'questionOrder array is required' });
+    }
+
+    const cleanOrder = questionOrder.map(qid => String(qid));
+    const { data: testRow, error: findErr } = await supabaseAdmin
+      .from('tests')
+      .select('id')
+      .or(`id.eq.${id},title.eq.${id}`)
+      .single();
+
+    if (findErr || !testRow) {
+      return res.status(404).json({ error: 'Test not found' });
+    }
+
+    const { error: updateErr } = await supabaseAdmin
+      .from('tests')
+      .update({ question_order: cleanOrder })
+      .eq('id', testRow.id);
+
+    if (updateErr) {
+      if (updateErr.code === '42703' || (updateErr.message && updateErr.message.includes('question_order'))) {
+        const map = getStoredQuestionOrders();
+        map[String(testRow.id)] = cleanOrder;
+        saveStoredQuestionOrders(map);
+      } else {
+        throw updateErr;
+      }
+    }
+
+    res.json({ success: true, questionOrder: cleanOrder });
+  } catch (err) {
+    console.error('[PATCH_QUESTION_ORDER_ERROR]', err.message);
+    res.status(500).json({ error: err.message || 'Failed to save question order' });
   }
 });
 
