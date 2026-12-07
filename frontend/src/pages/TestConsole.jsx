@@ -161,6 +161,13 @@ export default function TestConsole() {
   const [answers, setAnswers] = useState({});
   const [status, setStatus] = useState([]); 	
 
+  const answersRef = useRef({});
+  answersRef.current = answers;
+  const violationsListRef = useRef([]);
+  violationsListRef.current = violationsList;
+  const isSubmittingRef = useRef(false);
+  const handleSubmitRef = useRef(null);
+
   const stopWebcam = () => {};
 
   useEffect(() => {
@@ -245,7 +252,6 @@ export default function TestConsole() {
       setTimeLeft(prev => {
         if (prev <= 1) {
           clearInterval(timer);
-          handleSubmit();
           return 0;
         }
         return prev - 1;
@@ -253,6 +259,15 @@ export default function TestConsole() {
     }, 1000);
     return () => clearInterval(timer);
   }, [isStarted, isSubmitted, violationWarning]);
+
+  // Auto-submit when timer hits 0 using ref to avoid stale closures on answers
+  useEffect(() => {
+    if (isStarted && !isSubmitted && !violationWarning && timeLeft <= 0) {
+      if (handleSubmitRef.current) {
+        handleSubmitRef.current();
+      }
+    }
+  }, [isStarted, isSubmitted, violationWarning, timeLeft]);
 
   // Window Focus and Fullscreen Event Listeners with Debounce and Cooldown
   useEffect(() => {
@@ -308,7 +323,9 @@ export default function TestConsole() {
 
     if (resumeCountdown <= 0) {
       const reason = "Failed to resume the exam within the 60-second limit.";
-      handleSubmit(reason);
+      if (handleSubmitRef.current) {
+        handleSubmitRef.current(reason);
+      }
       return;
     }
 
@@ -419,7 +436,7 @@ export default function TestConsole() {
     violationsCountRef.current = currentCount;
     setViolationsCount(currentCount);
 
-    const updatedViolations = [...violationsList, { reason, timestamp, severity: "HIGH" }];
+    const updatedViolations = [...violationsListRef.current, { reason, timestamp, severity: "HIGH" }];
     setViolationsList(updatedViolations);
 
     setViolationWarning({ reason, count: currentCount });
@@ -440,16 +457,20 @@ export default function TestConsole() {
     try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
   };
 
-  const handleSubmit = (forcedViolationReason = null, currentViolations = violationsList, currentCount = violationsCount) => {
+  const handleSubmit = (forcedViolationReason = null, currentViolations = violationsListRef.current, currentCount = violationsCountRef.current) => {
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
+
     let violationReason = null;
     if (forcedViolationReason && typeof forcedViolationReason === 'string') {
       violationReason = forcedViolationReason;
     }
 
+    const latestAnswers = answersRef.current || {};
     let score = 0, correct = 0, wrong = 0, unattempted = 0;
     mockQuestions.forEach((q, i) => {
-       if (answers[i] !== undefined && answers[i] !== null && String(answers[i]).trim() !== '') {
-         if (checkAnswer(answers[i], q)) { score += 4; correct++; }
+       if (latestAnswers[i] !== undefined && latestAnswers[i] !== null && String(latestAnswers[i]).trim() !== '') {
+         if (checkAnswer(latestAnswers[i], q)) { score += 4; correct++; }
          else { score -= 1; wrong++; }
        } else unattempted++;
     });
@@ -466,7 +487,7 @@ export default function TestConsole() {
     // Map shuffled answers back to original unshuffled question indices & option letters for DB/analytics
     const canonicalAnswers = {};
     mockQuestions.forEach((q, shuffledIdx) => {
-      const ans = answers[shuffledIdx];
+      const ans = latestAnswers[shuffledIdx];
       if (ans === undefined || ans === null || String(ans).trim() === '') return;
       const targetIdx = typeof q._origIdx === 'number' ? q._origIdx : shuffledIdx;
       if (Array.isArray(q._optPerm)) {
@@ -521,6 +542,7 @@ export default function TestConsole() {
     setIsSubmitted(true);
     gracefullyExit();
   };
+  handleSubmitRef.current = handleSubmit;
 
   const formatTime = (sec) => {
     const h = Math.floor(sec / 3600);
