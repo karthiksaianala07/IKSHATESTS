@@ -59,6 +59,201 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '50mb' }));
 
+// ============================================================================
+// Site-Wide Audit Log & Exam Draft-Save Storage (Supabase + Local JSON Fallback)
+// ============================================================================
+const auditLogsFilePath = path.join(__dirname, 'audit_logs.json');
+const testDraftsFilePath = path.join(__dirname, 'test_drafts.json');
+let auditTableAvailable = true;
+let draftsTableAvailable = true;
+
+function readJsonFileSafe(filePath, fallback) {
+  try {
+    if (fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      return parsed ?? fallback;
+    }
+  } catch (err) {
+    console.error(`[JSON_READ_ERROR] ${path.basename(filePath)}:`, err.message);
+  }
+  return fallback;
+}
+
+function writeJsonFileSafe(filePath, data) {
+  try {
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+  } catch (err) {
+    console.error(`[JSON_WRITE_ERROR] ${path.basename(filePath)}:`, err.message);
+  }
+}
+
+function sanitizeAuditDetails(obj) {
+  if (!obj || typeof obj !== 'object') return {};
+  const redactedKeys = new Set(['password', 'raw_password', 'encrypted_password', 'token', 'access_token', 'refresh_token', 'questions']);
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (redactedKeys.has(k.toLowerCase())) {
+      out[k] = Array.isArray(v) ? `[${v.length} items]` : '[REDACTED]';
+    } else if (typeof v === 'string' && v.length > 300) {
+      out[k] = v.slice(0, 300) + '…';
+    } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+      out[k] = `[object:${Object.keys(v).length}]`;
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+async function recordAuditLog({
+  actorId = null,
+  actorEmail = null,
+  actorRole = null,
+  action,
+  method = null,
+  reqPath = null,
+  statusCode = null,
+  entityType = null,
+  entityId = null,
+  details = {},
+  ip = null
+}) {
+  const entry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    created_at: new Date().toISOString(),
+    actor_id: actorId || null,
+    actor_email: actorEmail || null,
+    actor_role: actorRole || null,
+    action: action || 'ACTIVITY',
+    method,
+    path: reqPath,
+    status_code: statusCode,
+    entity_type: entityType,
+    entity_id: entityId ? String(entityId) : null,
+    details: details || {},
+    ip_address: ip || null
+  };
+
+  // Always write to rolling local audit log file (max 2000 entries)
+  const existing = readJsonFileSafe(auditLogsFilePath, []);
+  const list = Array.isArray(existing) ? existing : [];
+  list.unshift(entry);
+  if (list.length > 2000) list.length = 2000;
+  writeJsonFileSafe(auditLogsFilePath, list);
+
+  if (auditTableAvailable) {
+    try {
+      const { error } = await supabaseAdmin.from('audit_logs').insert({
+        actor_id: entry.actor_id,
+        actor_email: entry.actor_email,
+        actor_role: entry.actor_role,
+        action: entry.action,
+        method: entry.method,
+        path: entry.path,
+        status_code: entry.status_code,
+        entity_type: entry.entity_type,
+        entity_id: entry.entity_id,
+        details: entry.details,
+        ip_address: entry.ip_address
+      });
+      if (error) {
+        if (error.code === '42P01' || error.code === 'PGRST205' || (error.message && error.message.includes('audit_logs'))) {
+          auditTableAvailable = false;
+        }
+      }
+    } catch (e) {}
+  }
+}
+
+async function saveTestDraft({ testId, userId = null, email = null, answers = {}, canonicalAnswers = {}, currentQ = 0, timeLeft = null, status = [], submitted = false }) {
+  const actorKey = userId || (email ? email.toLowerCase() : 'anonymous');
+  const draftKey = `${actorKey}::${testId}`;
+  const nowIso = new Date().toISOString();
+  const payload = {
+    draft_key: draftKey,
+    test_id: String(testId),
+    user_id: userId ? String(userId) : null,
+    email: email ? String(email).toLowerCase() : null,
+    answers: answers || {},
+    canonical_answers: canonicalAnswers || {},
+    current_q: currentQ || 0,
+    time_left: timeLeft,
+    status: Array.isArray(status) ? status : [],
+    submitted: Boolean(submitted),
+    updated_at: nowIso
+  };
+
+  const draftsMap = readJsonFileSafe(testDraftsFilePath, {});
+  draftsMap[draftKey] = payload;
+  writeJsonFileSafe(testDraftsFilePath, draftsMap);
+
+  if (draftsTableAvailable) {
+    try {
+      const { error } = await supabaseAdmin
+        .from('test_drafts')
+        .upsert(payload, { onConflict: 'draft_key' });
+      if (error && (error.code === '42P01' || error.code === 'PGRST205' || (error.message && error.message.includes('test_drafts')))) {
+        draftsTableAvailable = false;
+      }
+    } catch (e) {}
+  }
+  return payload;
+}
+
+async function getTestDraft({ testId, userId = null, email = null }) {
+  const actorKey = userId || (email ? email.toLowerCase() : 'anonymous');
+  const draftKey = `${actorKey}::${testId}`;
+
+  if (draftsTableAvailable) {
+    try {
+      const { data, error } = await supabaseAdmin
+        .from('test_drafts')
+        .select('*')
+        .eq('draft_key', draftKey)
+        .maybeSingle();
+      if (!error && data) return data;
+      if (error && (error.code === '42P01' || error.code === 'PGRST205' || (error.message && error.message.includes('test_drafts')))) {
+        draftsTableAvailable = false;
+      }
+    } catch (e) {}
+  }
+
+  const draftsMap = readJsonFileSafe(testDraftsFilePath, {});
+  return draftsMap[draftKey] || null;
+}
+
+// Global Audit Middleware for all mutating /api requests (excluding high-frequency /draft saves)
+app.use('/api', (req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    return next();
+  }
+  if (req.path.endsWith('/draft')) {
+    return next();
+  }
+  res.on('finish', () => {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const actorEmail = req.headers['x-actor-email'] || body.email || body.adminEmail || null;
+    const actorId = req.headers['x-actor-id'] || body.userId || body.adminId || null;
+    const isAdminRoute = req.originalUrl.startsWith('/api/admin');
+    const action = `${req.method} ${req.originalUrl.split('?')[0]}`;
+    recordAuditLog({
+      actorId,
+      actorEmail,
+      actorRole: isAdminRoute ? 'admin' : 'user',
+      action,
+      method: req.method,
+      reqPath: req.originalUrl,
+      statusCode: res.statusCode,
+      entityType: isAdminRoute ? 'admin_action' : 'api_activity',
+      entityId: req.params?.id || body.testId || null,
+      details: sanitizeAuditDetails(body),
+      ip: req.ip || req.headers['x-forwarded-for'] || null
+    });
+  });
+  next();
+});
+
 // Helper to normalize MCQ correct answers to single characters 'A', 'B', 'C', 'D'
 function normalizeOptionLetter(val) {
   if (val === undefined || val === null) return '';
@@ -347,10 +542,140 @@ app.post('/api/submissions', async (req, res) => {
       });
     }
 
+    // Preserve / mark any saved draft as submitted so answers remain recoverable in test_drafts
+    if (testId && (profileId || email)) {
+      const existingDraft = await getTestDraft({ testId, userId: profileId, email });
+      if (existingDraft) {
+        await saveTestDraft({
+          ...existingDraft,
+          testId,
+          userId: profileId || existingDraft.user_id,
+          email: email || existingDraft.email,
+          submitted: true
+        });
+      }
+    }
+
     res.json({ success: true, submission: submissionResult });
   } catch (err) {
     console.error("[SUBMISSION_POST_ERROR]", err.message);
     res.status(500).json({ error: "Failed to process test submission." });
+  }
+});
+
+// 6.1 Save live exam draft (debounced from TestConsole so student answers are never lost)
+app.post('/api/tests/:id/draft', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { userId, email, answers, canonicalAnswers, currentQ, timeLeft, status } = req.body || {};
+    if (!userId && !email) {
+      return res.status(400).json({ error: 'userId or email is required to save exam draft' });
+    }
+    const saved = await saveTestDraft({
+      testId: id,
+      userId,
+      email,
+      answers,
+      canonicalAnswers,
+      currentQ,
+      timeLeft,
+      status,
+      submitted: false
+    });
+    res.json({ success: true, updated_at: saved.updated_at });
+  } catch (err) {
+    console.error('[SAVE_DRAFT_ERROR]', err.message);
+    res.status(500).json({ error: 'Failed to save exam draft' });
+  }
+});
+
+// 6.2 Fetch latest exam draft for recovery on refresh / crash
+app.get('/api/tests/:id/draft', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { userId, email } = req.query;
+    if (!userId && !email) {
+      return res.json({ draft: null });
+    }
+    const draft = await getTestDraft({ testId: id, userId, email });
+    if (!draft || draft.submitted) {
+      return res.json({ draft: null });
+    }
+    res.json({ draft });
+  } catch (err) {
+    console.error('[GET_DRAFT_ERROR]', err.message);
+    res.status(500).json({ error: 'Failed to fetch exam draft' });
+  }
+});
+
+// 6.3 Admin endpoints to inspect site-wide audit logs & saved exam drafts
+app.get('/api/admin/audit-logs', async (req, res) => {
+  try {
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit || '100', 10) || 100));
+    const { action, email } = req.query;
+
+    if (auditTableAvailable) {
+      try {
+        let query = supabaseAdmin
+          .from('audit_logs')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(limit);
+        if (action) query = query.ilike('action', `%${action}%`);
+        if (email) query = query.ilike('actor_email', `%${email}%`);
+        const { data, error } = await query;
+        if (!error && Array.isArray(data)) {
+          return res.json({ source: 'supabase', logs: data });
+        }
+        if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
+          auditTableAvailable = false;
+        }
+      } catch (e) {}
+    }
+
+    let logs = readJsonFileSafe(auditLogsFilePath, []);
+    if (!Array.isArray(logs)) logs = [];
+    if (action) logs = logs.filter(l => (l.action || '').toLowerCase().includes(String(action).toLowerCase()));
+    if (email) logs = logs.filter(l => (l.actor_email || '').toLowerCase().includes(String(email).toLowerCase()));
+    res.json({ source: 'local_file', logs: logs.slice(0, limit) });
+  } catch (err) {
+    console.error('[GET_AUDIT_LOGS_ERROR]', err.message);
+    res.status(500).json({ error: 'Failed to fetch audit logs' });
+  }
+});
+
+app.get('/api/admin/test-drafts', async (req, res) => {
+  try {
+    const { testId, email } = req.query;
+
+    if (draftsTableAvailable) {
+      try {
+        let query = supabaseAdmin
+          .from('test_drafts')
+          .select('*')
+          .order('updated_at', { ascending: false })
+          .limit(200);
+        if (testId) query = query.eq('test_id', String(testId));
+        if (email) query = query.ilike('email', `%${email}%`);
+        const { data, error } = await query;
+        if (!error && Array.isArray(data)) {
+          return res.json({ source: 'supabase', drafts: data });
+        }
+        if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
+          draftsTableAvailable = false;
+        }
+      } catch (e) {}
+    }
+
+    const draftsMap = readJsonFileSafe(testDraftsFilePath, {});
+    let drafts = Object.values(draftsMap);
+    if (testId) drafts = drafts.filter(d => String(d.test_id) === String(testId));
+    if (email) drafts = drafts.filter(d => (d.email || '').toLowerCase().includes(String(email).toLowerCase()));
+    drafts.sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+    res.json({ source: 'local_file', drafts: drafts.slice(0, 200) });
+  } catch (err) {
+    console.error('[GET_TEST_DRAFTS_ERROR]', err.message);
+    res.status(500).json({ error: 'Failed to fetch saved test drafts' });
   }
 });
 

@@ -170,6 +170,25 @@ export default function TestConsole() {
 
   const stopWebcam = () => {};
 
+  const buildCanonicalAnswers = (ansMap, qList) => {
+    const out = {};
+    (qList || []).forEach((q, shuffledIdx) => {
+      const ans = ansMap?.[shuffledIdx];
+      if (ans === undefined || ans === null || String(ans).trim() === '') return;
+      const targetIdx = typeof q._origIdx === 'number' ? q._origIdx : shuffledIdx;
+      if (Array.isArray(q._optPerm)) {
+        const letter = normalizeOptionLetter(ans, 'MCQ');
+        const newOptIdx = letter ? letter.charCodeAt(0) - 65 : -1;
+        if (newOptIdx >= 0 && newOptIdx < q._optPerm.length) {
+          out[targetIdx] = String.fromCharCode(65 + q._optPerm[newOptIdx]);
+          return;
+        }
+      }
+      out[targetIdx] = ans;
+    });
+    return out;
+  };
+
   useEffect(() => {
     const studentSeed = `${user?.id || user?.email || 'guest'}::${id}`;
     // Fetch test questions
@@ -193,6 +212,23 @@ export default function TestConsole() {
           return i === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
         }));
         setIsLoadingTest(false);
+
+        // Fallback to server-side saved draft if localStorage is empty
+        if (Object.keys(savedAnswers).length === 0 && (user?.id || user?.email)) {
+          const targetId = res.data.testId || id;
+          axios.get(`${API_URL}/api/tests/${targetId}/draft`, {
+            params: { userId: user?.id || '', email: user?.email || '' }
+          }).then(draftRes => {
+            const draft = draftRes.data?.draft;
+            if (draft?.answers && Object.keys(draft.answers).length > 0) {
+              setAnswers(draft.answers);
+              setStatus(shuffled.map((_, i) => {
+                if (draft.answers[i] !== undefined) return 'ANSWERED';
+                return i === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
+              }));
+            }
+          }).catch(() => {});
+        }
       })
       .catch(err => {
         console.warn("Failed to fetch live API payload. Activating fallback demo exam payload.", err);
@@ -221,6 +257,27 @@ export default function TestConsole() {
       } catch {}
     }
   }, [answers, id]);
+
+  // Debounced server-side draft sync so answers are always recoverable even if browser/localStorage is cleared
+  useEffect(() => {
+    if (!isStarted || isSubmitted || !id || (!user?.id && !user?.email)) return;
+    if (Object.keys(answers).length === 0) return;
+
+    const timer = setTimeout(() => {
+      const targetId = dbTestId || id;
+      axios.post(`${API_URL}/api/tests/${targetId}/draft`, {
+        userId: user?.id || null,
+        email: user?.email || null,
+        answers,
+        canonicalAnswers: buildCanonicalAnswers(answers, mockQuestions),
+        currentQ,
+        timeLeft,
+        status
+      }).catch(() => {});
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [answers, isStarted, isSubmitted, id, dbTestId, user?.id, user?.email]);
 
   // Live countdown to scheduled exam time
   useEffect(() => {
@@ -485,21 +542,7 @@ export default function TestConsole() {
     }
 
     // Map shuffled answers back to original unshuffled question indices & option letters for DB/analytics
-    const canonicalAnswers = {};
-    mockQuestions.forEach((q, shuffledIdx) => {
-      const ans = latestAnswers[shuffledIdx];
-      if (ans === undefined || ans === null || String(ans).trim() === '') return;
-      const targetIdx = typeof q._origIdx === 'number' ? q._origIdx : shuffledIdx;
-      if (Array.isArray(q._optPerm)) {
-        const letter = normalizeOptionLetter(ans, 'MCQ');
-        const newOptIdx = letter ? letter.charCodeAt(0) - 65 : -1;
-        if (newOptIdx >= 0 && newOptIdx < q._optPerm.length) {
-          canonicalAnswers[targetIdx] = String.fromCharCode(65 + q._optPerm[newOptIdx]);
-          return;
-        }
-      }
-      canonicalAnswers[targetIdx] = ans;
-    });
+    const canonicalAnswers = buildCanonicalAnswers(latestAnswers, mockQuestions);
 
     const payload = {
       testId: dbTestId || id,
