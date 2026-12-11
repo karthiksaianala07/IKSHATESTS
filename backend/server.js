@@ -2097,22 +2097,23 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     const { data: tests, error: tErr } = await supabaseAdmin.from('tests').select('*').order('created_at', { ascending: false });
     if (tErr) throw tErr;
 
-    // Fetch questions directly with the exact same .order('created_at', { ascending: true }) used by GET /api/tests/:id
-    const { data: allQuestions, error: qErr } = await supabaseAdmin
-      .from('questions')
-      .select('*')
-      .order('created_at', { ascending: true });
-    if (qErr) throw qErr;
+    // Fetch questions per test with the exact same .eq('test_id', t.id).order('created_at', { ascending: true })
+    // query used by GET /api/tests/:id (avoids unfiltered 1000-row limits & tie-break plan differences)
+    const testQuestionsEntries = await Promise.all(
+      (tests || []).map(async (t) => {
+        const { data: qRows, error: qErr } = await supabaseAdmin
+          .from('questions')
+          .select('*')
+          .eq('test_id', t.id)
+          .order('created_at', { ascending: true });
+        if (qErr) throw qErr;
+        return [t.id, qRows || []];
+      })
+    );
+    const questionsByTest = Object.fromEntries(testQuestionsEntries);
 
     const { data: submissions, error: sErr } = await supabaseAdmin.from('submissions').select('*').order('created_at', { ascending: true });
     if (sErr) throw sErr;
-
-    const questionsByTest = {};
-    (allQuestions || []).forEach(q => {
-      if (!q.test_id) return;
-      if (!questionsByTest[q.test_id]) questionsByTest[q.test_id] = [];
-      questionsByTest[q.test_id].push(q);
-    });
 
     const testMap = {};
     (tests || []).forEach(t => {
