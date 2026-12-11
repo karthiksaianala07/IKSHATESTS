@@ -374,7 +374,8 @@ app.get('/api/tests/:id', async (req, res) => {
       .from('questions')
       .select('*')
       .eq('test_id', test.id)
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true });
 
     if (qError) throw qError;
 
@@ -2100,13 +2101,14 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     const { data: submissions, error: sErr } = await supabaseAdmin.from('submissions').select('*').order('created_at', { ascending: true });
     if (sErr) throw sErr;
 
-    // Sort each test's questions by created_at ASC so qIdx matches TestConsole's original index (_origIdx)
+    // Sort each test's questions by created_at ASC, id ASC so qIdx matches TestConsole's original index (_origIdx)
     const testMap = {};
     (tests || []).forEach(t => {
       const sortedQuestions = [...(t.questions || [])].sort((a, b) => {
         const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
         const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-        return ta - tb;
+        if (ta !== tb) return ta - tb;
+        return String(a.id).localeCompare(String(b.id));
       });
       testMap[t.id] = { ...t, questions: sortedQuestions };
     });
@@ -2166,7 +2168,9 @@ app.get('/api/admin/student-analytics', async (req, res) => {
       });
 
       const hasResponses = Object.keys(responses).length > 0;
-      const finalScore = typeof sub.score === 'number' ? sub.score : computedScore;
+      const finalScore = (hasResponses && qList.length > 0)
+        ? computedScore
+        : (typeof sub.score === 'number' ? sub.score : computedScore);
       const finalCorrect = hasResponses ? computedCorrect : (sub.correct_count || 0);
       const finalWrong = hasResponses ? computedWrong : (sub.wrong_count || 0);
       const finalSkipped = hasResponses ? computedSkipped : (sub.skipped_count || 0);
@@ -2305,15 +2309,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
       const qList = t.questions || [];
       const testSubs = (submissions || []).filter(s => s.test_id === t.id);
       const totalSubs = testSubs.length;
-
-      const scores = testSubs.map(s => s.score);
-      const highestScore = scores.length > 0 ? Math.max(...scores) : 0;
-      const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
-      const sortedScores = [...scores].sort((a, b) => a - b);
-      const medianScore = sortedScores.length > 0 ? sortedScores[Math.floor(sortedScores.length / 2)] : 0;
       const cutoff = Math.max(0, Math.round((qList.length > 0 ? qList.length * 4 : 100) * 0.35));
-      const cutoffClearedCount = testSubs.filter(s => s.score >= cutoff).length;
-      const cutoffClearanceRate = totalSubs > 0 ? `${Math.round((cutoffClearedCount / totalSubs) * 100)}%` : '0%';
 
       // Base subject structure from test questions
       const subjTemplateMap = {};
@@ -2327,17 +2323,20 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         subjTemplateMap['General'] = { count: 0, max: 100, totalScore: 0, totalCorrect: 0, totalWrong: 0 };
       }
 
-      // Attendees rank table with real per-subject evaluation
-      const sortedTestSubs = [...testSubs].sort((a, b) => b.score - a.score);
-      const attendees = sortedTestSubs.map((sub, rIdx) => {
+      // Evaluate all attendees first so exam-level topper, average, median & distribution match 100%
+      const evaluatedSubs = testSubs.map(sub => ({
+        sub,
+        evalRes: evaluateSubmission(sub, qList)
+      }));
+      evaluatedSubs.sort((a, b) => b.evalRes.finalScore - a.evalRes.finalScore);
+
+      const attendees = evaluatedSubs.map(({ sub, evalRes }, rIdx) => {
         const studentInfo = students.find(s => s.id === sub.user_id) || {
           id: sub.user_id,
           name: 'Student',
           rollNo: 'IK-0000',
           email: 'student@example.com'
         };
-
-        const evalRes = evaluateSubmission(sub, qList);
 
         // Accumulate real subject stats for exam-level subjectBreakdown
         Object.keys(subjTemplateMap).forEach(subjName => {
@@ -2377,6 +2376,14 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         };
       });
 
+      const scores = attendees.map(a => a.score);
+      const highestScore = scores.length > 0 ? Math.max(...scores) : 0;
+      const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
+      const sortedScores = [...scores].sort((a, b) => a - b);
+      const medianScore = sortedScores.length > 0 ? sortedScores[Math.floor(sortedScores.length / 2)] : 0;
+      const cutoffClearedCount = scores.filter(sc => sc >= cutoff).length;
+      const cutoffClearanceRate = totalSubs > 0 ? `${Math.round((cutoffClearedCount / totalSubs) * 100)}%` : '0%';
+
       const subjectBreakdown = Object.keys(subjTemplateMap).map(s => {
         const agg = subjTemplateMap[s];
         const attempted = agg.totalCorrect + agg.totalWrong;
@@ -2402,10 +2409,10 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         medianScore,
         cutoffClearanceRate,
         scoreDistribution: [
-          { range: '< 0 (Negative)', count: testSubs.filter(s => s.score < 0).length, color: 'bg-rose-500/40' },
-          { range: '0 - 20', count: testSubs.filter(s => s.score >= 0 && s.score <= 20).length, color: 'bg-amber-500/40' },
-          { range: '21 - 50', count: testSubs.filter(s => s.score > 20 && s.score <= 50).length, color: 'bg-primary/50' },
-          { range: '51 - 100', count: testSubs.filter(s => s.score > 50).length, color: 'bg-emerald-500/60' }
+          { range: '< 0 (Negative)', count: scores.filter(sc => sc < 0).length, color: 'bg-rose-500/40' },
+          { range: '0 - 20', count: scores.filter(sc => sc >= 0 && sc <= 20).length, color: 'bg-amber-500/40' },
+          { range: '21 - 50', count: scores.filter(sc => sc > 20 && sc <= 50).length, color: 'bg-primary/50' },
+          { range: '51 - 100', count: scores.filter(sc => sc > 50).length, color: 'bg-emerald-500/60' }
         ],
         subjectBreakdown,
         attendees
