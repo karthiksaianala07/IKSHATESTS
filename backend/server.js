@@ -374,8 +374,7 @@ app.get('/api/tests/:id', async (req, res) => {
       .from('questions')
       .select('*')
       .eq('test_id', test.id)
-      .order('created_at', { ascending: true })
-      .order('id', { ascending: true });
+      .order('created_at', { ascending: true });
 
     if (qError) throw qError;
 
@@ -2095,22 +2094,29 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     if (pErr) throw pErr;
     const profiles = (allProfiles || []).filter(p => !isExcludedAdminProfile(p, adminSets));
 
-    const { data: tests, error: tErr } = await supabaseAdmin.from('tests').select('*, questions(*)').order('created_at', { ascending: false });
+    const { data: tests, error: tErr } = await supabaseAdmin.from('tests').select('*').order('created_at', { ascending: false });
     if (tErr) throw tErr;
+
+    // Fetch questions directly with the exact same .order('created_at', { ascending: true }) used by GET /api/tests/:id
+    const { data: allQuestions, error: qErr } = await supabaseAdmin
+      .from('questions')
+      .select('*')
+      .order('created_at', { ascending: true });
+    if (qErr) throw qErr;
 
     const { data: submissions, error: sErr } = await supabaseAdmin.from('submissions').select('*').order('created_at', { ascending: true });
     if (sErr) throw sErr;
 
-    // Sort each test's questions by created_at ASC, id ASC so qIdx matches TestConsole's original index (_origIdx)
+    const questionsByTest = {};
+    (allQuestions || []).forEach(q => {
+      if (!q.test_id) return;
+      if (!questionsByTest[q.test_id]) questionsByTest[q.test_id] = [];
+      questionsByTest[q.test_id].push(q);
+    });
+
     const testMap = {};
     (tests || []).forEach(t => {
-      const sortedQuestions = [...(t.questions || [])].sort((a, b) => {
-        const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
-        const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
-        if (ta !== tb) return ta - tb;
-        return String(a.id).localeCompare(String(b.id));
-      });
-      testMap[t.id] = { ...t, questions: sortedQuestions };
+      testMap[t.id] = { ...t, questions: questionsByTest[t.id] || [] };
     });
 
     const studentSubMap = {};
@@ -2167,13 +2173,10 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         };
       });
 
-      const hasResponses = Object.keys(responses).length > 0;
-      const finalScore = (hasResponses && qList.length > 0)
-        ? computedScore
-        : (typeof sub.score === 'number' ? sub.score : computedScore);
-      const finalCorrect = hasResponses ? computedCorrect : (sub.correct_count || 0);
-      const finalWrong = hasResponses ? computedWrong : (sub.wrong_count || 0);
-      const finalSkipped = hasResponses ? computedSkipped : (sub.skipped_count || 0);
+      const finalScore = typeof sub.score === 'number' ? sub.score : computedScore;
+      const finalCorrect = typeof sub.correct_count === 'number' ? sub.correct_count : computedCorrect;
+      const finalWrong = typeof sub.wrong_count === 'number' ? sub.wrong_count : computedWrong;
+      const finalSkipped = typeof sub.skipped_count === 'number' ? sub.skipped_count : computedSkipped;
 
       if (qList.length === 0) {
         subjScoresMap['General'] = {
