@@ -2063,6 +2063,30 @@ app.delete('/api/admin/students/:id', async (req, res) => {
 });
 
 // 7.7b Get comprehensive live student and exam analytics (Admin only, bypasses RLS)
+function checkAnswerServer(studentAnswer, question) {
+  if (studentAnswer === undefined || studentAnswer === null || String(studentAnswer).trim() === '') {
+    return false;
+  }
+  const sa = String(studentAnswer).trim();
+  const ca = String(question?.correct_answer ?? '').trim();
+  if (!ca) return false;
+  if (sa.toLowerCase() === ca.toLowerCase()) return true;
+
+  const qType = (question?.question_pattern || question?.type || 'MCQ').toUpperCase();
+  if (qType === 'NUMERICAL' || qType === 'INTEGER') {
+    const sNum = parseFloat(sa);
+    const cNum = parseFloat(ca);
+    if (!Number.isNaN(sNum) && !Number.isNaN(cNum)) {
+      return Math.abs(sNum - cNum) < 0.001;
+    }
+    return sa.toLowerCase() === ca.toLowerCase();
+  }
+
+  const normStudent = normalizeOptionLetter(sa);
+  const normKey = normalizeOptionLetter(ca);
+  return Boolean(normStudent && normKey && normStudent === normKey);
+}
+
 app.get('/api/admin/student-analytics', async (req, res) => {
   try {
     const adminSets = await getAdminExclusionSets();
@@ -2076,14 +2100,96 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     const { data: submissions, error: sErr } = await supabaseAdmin.from('submissions').select('*').order('created_at', { ascending: true });
     if (sErr) throw sErr;
 
+    // Sort each test's questions by created_at ASC so qIdx matches TestConsole's original index (_origIdx)
     const testMap = {};
-    (tests || []).forEach(t => { testMap[t.id] = t; });
+    (tests || []).forEach(t => {
+      const sortedQuestions = [...(t.questions || [])].sort((a, b) => {
+        const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return ta - tb;
+      });
+      testMap[t.id] = { ...t, questions: sortedQuestions };
+    });
 
     const studentSubMap = {};
     (submissions || []).forEach(s => {
       if (!studentSubMap[s.user_id]) studentSubMap[s.user_id] = [];
       studentSubMap[s.user_id].push(s);
     });
+
+    // Helper to evaluate a submission against sorted test questions accurately
+    const evaluateSubmission = (sub, qList) => {
+      const responses = sub.answers?.responses || {};
+      const subjScoresMap = {};
+      let computedCorrect = 0;
+      let computedWrong = 0;
+      let computedSkipped = 0;
+      let computedScore = 0;
+
+      const qMatrix = qList.map((q, qIdx) => {
+        const subj = q.subject || 'General';
+        if (!subjScoresMap[subj]) {
+          subjScoresMap[subj] = { score: 0, maxScore: 0, correct: 0, wrong: 0, skipped: 0 };
+        }
+        subjScoresMap[subj].maxScore += 4;
+
+        const resp = responses[String(qIdx)] !== undefined ? responses[String(qIdx)] : responses[q.id];
+        let status = 'skipped';
+        if (resp !== undefined && resp !== null && String(resp).trim() !== '') {
+          const isCorrect = checkAnswerServer(resp, q);
+          if (isCorrect) {
+            status = 'correct';
+            subjScoresMap[subj].score += 4;
+            subjScoresMap[subj].correct += 1;
+            computedCorrect += 1;
+            computedScore += 4;
+          } else {
+            status = 'wrong';
+            subjScoresMap[subj].score -= 1;
+            subjScoresMap[subj].wrong += 1;
+            computedWrong += 1;
+            computedScore -= 1;
+          }
+        } else {
+          subjScoresMap[subj].skipped += 1;
+          computedSkipped += 1;
+        }
+
+        return {
+          qNum: qIdx + 1,
+          status,
+          studentTime: '—',
+          topperTime: '—',
+          subject: subj,
+          topic: q.chapter || `${subj} Problem`
+        };
+      });
+
+      const hasResponses = Object.keys(responses).length > 0;
+      const finalScore = typeof sub.score === 'number' ? sub.score : computedScore;
+      const finalCorrect = hasResponses ? computedCorrect : (sub.correct_count || 0);
+      const finalWrong = hasResponses ? computedWrong : (sub.wrong_count || 0);
+      const finalSkipped = hasResponses ? computedSkipped : (sub.skipped_count || 0);
+
+      if (qList.length === 0) {
+        subjScoresMap['General'] = {
+          score: finalScore,
+          maxScore: 100,
+          correct: finalCorrect,
+          wrong: finalWrong,
+          skipped: finalSkipped
+        };
+      }
+
+      return {
+        subjScoresMap,
+        qMatrix,
+        finalScore,
+        finalCorrect,
+        finalWrong,
+        finalSkipped
+      };
+    };
 
     // 1. Process Student Profiles
     const rawStudents = (profiles || []).map((p, idx) => {
@@ -2101,36 +2207,10 @@ app.get('/api/admin/student-analytics', async (req, res) => {
       const testHistory = subs.map(sub => {
         const test = testMap[sub.test_id] || { title: 'Practice Test', questions: [] };
         const qList = test.questions || [];
-        const responses = sub.answers?.responses || {};
+        const evalRes = evaluateSubmission(sub, qList);
 
-        const subjScoresMap = {};
-        qList.forEach((q, qIdx) => {
-          const subj = q.subject || 'General';
-          if (!subjScoresMap[subj]) subjScoresMap[subj] = { score: 0, maxScore: 0, correct: 0, wrong: 0, skipped: 0 };
-          subjScoresMap[subj].maxScore += 4;
-
-          const resp = responses[String(qIdx)] !== undefined ? responses[String(qIdx)] : responses[q.id];
-          if (resp !== undefined && resp !== null) {
-            const isCorrect = String(resp) === String(q.correct_answer) || (typeof q.correct_answer === 'string' && q.correct_answer.toLowerCase().includes(String(resp).toLowerCase()));
-            if (isCorrect) {
-              subjScoresMap[subj].score += 4;
-              subjScoresMap[subj].correct += 1;
-            } else {
-              subjScoresMap[subj].score -= 1;
-              subjScoresMap[subj].wrong += 1;
-            }
-          } else {
-            subjScoresMap[subj].skipped += 1;
-          }
-        });
-
-        // If no questions in test, fallback to sub.score
-        if (qList.length === 0) {
-          subjScoresMap['General'] = { score: sub.score, maxScore: 100, correct: sub.correct_count || 0, wrong: sub.wrong_count || 0, skipped: sub.skipped_count || 0 };
-        }
-
-        const subjectScores = Object.keys(subjScoresMap).map(s => {
-          const item = subjScoresMap[s];
+        const subjectScores = Object.keys(evalRes.subjScoresMap).map(s => {
+          const item = evalRes.subjScoresMap[s];
           if (!subjectAggMap[s]) subjectAggMap[s] = { totalScore: 0, totalMax: 0, correct: 0, wrong: 0 };
           subjectAggMap[s].totalScore += item.score;
           subjectAggMap[s].totalMax += item.maxScore;
@@ -2143,57 +2223,51 @@ app.get('/api/admin/student-analytics', async (req, res) => {
           };
         });
 
-        totalMarksScored += sub.score;
+        totalMarksScored += evalRes.finalScore;
         const testMax = qList.length > 0 ? qList.length * 4 : 100;
         totalMaxMarks += testMax;
-        const subCorrect = sub.correct_count || 0;
-        const subWrong = sub.wrong_count || 0;
-        totalCorrect += subCorrect;
-        totalQuestionsAttempted += (subCorrect + subWrong);
+        totalCorrect += evalRes.finalCorrect;
+        totalQuestionsAttempted += (evalRes.finalCorrect + evalRes.finalWrong);
 
-        const accuracy = (subCorrect + subWrong) > 0 ? Math.round((subCorrect / (subCorrect + subWrong)) * 100) : 0;
+        const accuracy = (evalRes.finalCorrect + evalRes.finalWrong) > 0
+          ? Math.round((evalRes.finalCorrect / (evalRes.finalCorrect + evalRes.finalWrong)) * 100)
+          : 0;
+        const testCutoff = Math.max(0, Math.round(testMax * 0.35));
 
         return {
           id: sub.id,
           testId: sub.test_id,
           title: test.title,
-          date: sub.created_at ? sub.created_at.slice(0, 10) : '2026-09-01',
-          score: sub.score,
+          date: sub.created_at ? sub.created_at.slice(0, 10) : '',
+          score: evalRes.finalScore,
           max: testMax,
           accuracy: accuracy + '%',
-          cutoffCleared: sub.score >= 0,
-          status: sub.score >= 0 ? 'Cleared' : 'Needs Review',
+          cutoffCleared: evalRes.finalScore >= testCutoff,
+          status: evalRes.finalScore >= testCutoff ? 'Cleared' : 'Needs Review',
           subjectScores
         };
       });
 
       const avgScore = subs.length > 0 ? Math.round(totalMarksScored / subs.length) : 0;
-      const overallAcc = totalQuestionsAttempted > 0 ? Math.round((totalCorrect / totalQuestionsAttempted) * 100) : (subs.length > 0 ? 50 : 0);
+      const overallAcc = totalQuestionsAttempted > 0 ? Math.round((totalCorrect / totalQuestionsAttempted) * 100) : 0;
 
-      // Compute subjects breakdown
+      // Compute subjects breakdown from actual attempted tests
       const subjects = Object.keys(subjectAggMap).map(s => {
         const agg = subjectAggMap[s];
         const acc = (agg.correct + agg.wrong) > 0 ? Math.round((agg.correct / (agg.correct + agg.wrong)) * 100) : 0;
         return {
           name: s,
-          score: Math.max(0, agg.totalScore),
+          score: agg.totalScore,
           maxScore: agg.totalMax || 100,
           accuracy: acc,
-          avgTimePerQ: '1.2m'
+          avgTimePerQ: '—'
         };
       });
-
-      if (subjects.length === 0) {
-        subjects.push(
-          { name: 'Physics', score: 0, maxScore: 100, accuracy: 0, avgTimePerQ: '0.0m' },
-          { name: 'Chemistry', score: 0, maxScore: 100, accuracy: 0, avgTimePerQ: '0.0m' },
-          { name: 'Mathematics', score: 0, maxScore: 100, accuracy: 0, avgTimePerQ: '0.0m' }
-        );
-      }
 
       const stream = p.target_exam || (subs.some(s => testMap[s.test_id]?.category?.toLowerCase().includes('neet')) ? 'NEET' : 'JEE');
       const classCohort = p.class_cohort || (stream === 'NEET' ? 'Class 11' : (p.email?.includes('12') || subs.some(s => testMap[s.test_id]?.category?.toLowerCase().includes('jee-full')) ? 'Class 12' : 'Class 11'));
       const batchName = p.batch_name || 'General';
+      const clearedCount = testHistory.filter(t => t.cutoffCleared).length;
 
       return {
         id: p.id,
@@ -2207,15 +2281,15 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         avgScore,
         maxScore: subs.length > 0 ? Math.round(totalMaxMarks / subs.length) : (stream === 'NEET' ? 720 : 300),
         accuracy: overallAcc,
-        pacingSec: subs.length > 0 ? 48 : 0,
-        cutoffClearedRate: subs.length > 0 ? `${Math.round((subs.filter(s => s.score >= 0).length / subs.length) * 100)}%` : '0%',
+        pacingSec: 0,
+        cutoffClearedRate: subs.length > 0 ? `${Math.round((clearedCount / subs.length) * 100)}%` : '0%',
         status: subs.length > 0 ? (avgScore >= 0 ? 'Active Performer' : 'Needs Support') : 'Enrolled',
-        streak: subs.length > 0 ? `${subs.length * 3} Days` : '0 Days',
+        streak: subs.length > 0 ? `${subs.length} Attempt${subs.length === 1 ? '' : 's'}` : '0 Attempts',
         subjects,
         topicDiagnostics: {
           strong: subjects.filter(s => s.accuracy >= 50).map(s => ({ topic: `${s.name} Core Fundamentals`, subject: s.name, accuracy: `${s.accuracy}%`, speed: 'Optimal' })),
-          careless: subjects.filter(s => s.accuracy > 0 && s.accuracy < 50).map(s => ({ topic: `${s.name} Question Accuracy`, subject: s.name, accuracy: `${s.accuracy}%`, impact: '-1 pt leak' })),
-          weak: subjects.filter(s => s.accuracy === 0).map(s => ({ topic: `${s.name} Practice Drills`, subject: s.name, accuracy: '0%', status: 'Not Attempted' }))
+          careless: subjects.filter(s => s.accuracy > 0 && s.accuracy < 50).map(s => ({ topic: `${s.name} Question Accuracy`, subject: s.name, accuracy: `${s.accuracy}%`, impact: 'Needs Focus' })),
+          weak: subjects.filter(s => s.accuracy === 0).map(s => ({ topic: `${s.name} Practice Drills`, subject: s.name, accuracy: '0%', status: 'Needs Practice' }))
         },
         testHistory
       };
@@ -2226,7 +2300,8 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     const students = rawStudents.map((s, i) => ({ ...s, classRank: i + 1 }));
 
     // 2. Process Real Exams
-    const exams = (tests || []).map(t => {
+    const exams = (tests || []).map(rawT => {
+      const t = testMap[rawT.id] || rawT;
       const qList = t.questions || [];
       const testSubs = (submissions || []).filter(s => s.test_id === t.id);
       const totalSubs = testSubs.length;
@@ -2234,80 +2309,82 @@ app.get('/api/admin/student-analytics', async (req, res) => {
       const scores = testSubs.map(s => s.score);
       const highestScore = scores.length > 0 ? Math.max(...scores) : 0;
       const avgScore = scores.length > 0 ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0;
-      scores.sort((a, b) => a - b);
-      const medianScore = scores.length > 0 ? scores[Math.floor(scores.length / 2)] : 0;
-      const cutoff = Math.max(0, Math.round(qList.length * 4 * 0.35));
-      const cutoffClearedCount = testSubs.filter(s => s.score >= 0).length;
+      const sortedScores = [...scores].sort((a, b) => a - b);
+      const medianScore = sortedScores.length > 0 ? sortedScores[Math.floor(sortedScores.length / 2)] : 0;
+      const cutoff = Math.max(0, Math.round((qList.length > 0 ? qList.length * 4 : 100) * 0.35));
+      const cutoffClearedCount = testSubs.filter(s => s.score >= cutoff).length;
       const cutoffClearanceRate = totalSubs > 0 ? `${Math.round((cutoffClearedCount / totalSubs) * 100)}%` : '0%';
 
-      // Subject breakdown for this test
-      const subjMap = {};
+      // Base subject structure from test questions
+      const subjTemplateMap = {};
       qList.forEach(q => {
         const subj = q.subject || 'General';
-        if (!subjMap[subj]) subjMap[subj] = { count: 0, max: 0 };
-        subjMap[subj].count += 1;
-        subjMap[subj].max += 4;
+        if (!subjTemplateMap[subj]) subjTemplateMap[subj] = { count: 0, max: 0, totalScore: 0, totalCorrect: 0, totalWrong: 0 };
+        subjTemplateMap[subj].count += 1;
+        subjTemplateMap[subj].max += 4;
       });
-      const subjectBreakdown = Object.keys(subjMap).map(s => ({
-        name: s,
-        avgScore: Math.round(subjMap[s].max * 0.5),
-        max: subjMap[s].max,
-        accuracy: 65.0
-      }));
+      if (qList.length === 0 && totalSubs > 0) {
+        subjTemplateMap['General'] = { count: 0, max: 100, totalScore: 0, totalCorrect: 0, totalWrong: 0 };
+      }
 
-      // Attendees rank table
-      testSubs.sort((a, b) => b.score - a.score);
-      const attendees = testSubs.map((sub, rIdx) => {
+      // Attendees rank table with real per-subject evaluation
+      const sortedTestSubs = [...testSubs].sort((a, b) => b.score - a.score);
+      const attendees = sortedTestSubs.map((sub, rIdx) => {
         const studentInfo = students.find(s => s.id === sub.user_id) || {
+          id: sub.user_id,
           name: 'Student',
           rollNo: 'IK-0000',
           email: 'student@example.com'
         };
 
-        const responses = sub.answers?.responses || {};
-        const qMatrix = qList.map((q, qIdx) => {
-          const resp = responses[String(qIdx)] !== undefined ? responses[String(qIdx)] : responses[q.id];
-          let status = 'skipped';
-          if (resp !== undefined && resp !== null) {
-            const isCorrect = String(resp) === String(q.correct_answer) || (typeof q.correct_answer === 'string' && q.correct_answer.toLowerCase().includes(String(resp).toLowerCase()));
-            status = isCorrect ? 'correct' : 'wrong';
-          }
-          return {
-            qNum: qIdx + 1,
-            status,
-            studentTime: '1m 20s',
-            topperTime: '1m 10s',
-            subject: q.subject || 'General',
-            topic: q.chapter || `${q.subject} Problem`
-          };
+        const evalRes = evaluateSubmission(sub, qList);
+
+        // Accumulate real subject stats for exam-level subjectBreakdown
+        Object.keys(subjTemplateMap).forEach(subjName => {
+          const item = evalRes.subjScoresMap[subjName] || { score: 0, correct: 0, wrong: 0 };
+          subjTemplateMap[subjName].totalScore += item.score;
+          subjTemplateMap[subjName].totalCorrect += item.correct;
+          subjTemplateMap[subjName].totalWrong += item.wrong;
         });
 
-        const correct = sub.correct_count || 0;
-        const wrong = sub.wrong_count || 0;
-        const total = correct + wrong;
-        const acc = total > 0 ? Math.round((correct / total) * 100) : 0;
+        const totalAttempted = evalRes.finalCorrect + evalRes.finalWrong;
+        const acc = totalAttempted > 0 ? Math.round((evalRes.finalCorrect / totalAttempted) * 100) : 0;
 
         return {
           id: studentInfo.id,
           rollNo: studentInfo.rollNo,
           name: studentInfo.name,
           email: studentInfo.email,
-          score: sub.score,
+          score: evalRes.finalScore,
           accuracy: acc,
-          timeTaken: '45m',
+          timeTaken: '—',
           rank: rIdx + 1,
-          percentile: `${Math.max(50, Math.round(100 - (rIdx / (totalSubs || 1)) * 100))} %ile`,
+          percentile: totalSubs > 0 ? `${Math.round(((totalSubs - rIdx) / totalSubs) * 100)} %ile` : '0 %ile',
           proctorStatus: sub.answers?.proctoring?.violations_count > 0 ? 'FLAGGED' : 'CLEARED',
-          timeWastage: '2m 15s',
-          subjects: subjectBreakdown.map(sb => ({
-            name: sb.name,
-            score: Math.round(sub.score / (subjectBreakdown.length || 1)),
-            max: sb.max,
-            correct: 1,
-            wrong: 0,
-            skipped: 0
-          })),
-          questionMatrix: qMatrix
+          timeWastage: '—',
+          subjects: Object.keys(subjTemplateMap).map(subjName => {
+            const item = evalRes.subjScoresMap[subjName] || { score: 0, maxScore: subjTemplateMap[subjName].max, correct: 0, wrong: 0, skipped: 0 };
+            return {
+              name: subjName,
+              score: item.score,
+              max: item.maxScore || subjTemplateMap[subjName].max || 100,
+              correct: item.correct,
+              wrong: item.wrong,
+              skipped: item.skipped
+            };
+          }),
+          questionMatrix: evalRes.qMatrix
+        };
+      });
+
+      const subjectBreakdown = Object.keys(subjTemplateMap).map(s => {
+        const agg = subjTemplateMap[s];
+        const attempted = agg.totalCorrect + agg.totalWrong;
+        return {
+          name: s,
+          avgScore: totalSubs > 0 ? Math.round(agg.totalScore / totalSubs) : 0,
+          max: agg.max,
+          accuracy: attempted > 0 ? Number(((agg.totalCorrect / attempted) * 100).toFixed(1)) : 0
         };
       });
 
