@@ -101,6 +101,18 @@ export default function AdminPortal() {
   const [openTestActionMenuId, setOpenTestActionMenuId] = useState(null);
   const [openTestActionMenuDir, setOpenTestActionMenuDir] = useState('down');
 
+  // Audit Logs & Exam Drafts Tab State
+  const [auditSubTab, setAuditSubTab] = useState('logs'); // 'logs' | 'drafts'
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLogsSource, setAuditLogsSource] = useState('');
+  const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
+  const [auditActionFilter, setAuditActionFilter] = useState('');
+  const [auditEmailFilter, setAuditEmailFilter] = useState('');
+  const [testDrafts, setTestDrafts] = useState([]);
+  const [testDraftsSource, setTestDraftsSource] = useState('');
+  const [loadingTestDrafts, setLoadingTestDrafts] = useState(false);
+  const [expandedAuditId, setExpandedAuditId] = useState(null);
+
   useEffect(() => {
     if (!openTestActionMenuId) return;
     const handlePointerDown = (e) => {
@@ -312,7 +324,41 @@ export default function AdminPortal() {
       const interval = setInterval(fetchViolations, 8000);
       return () => clearInterval(interval);
     }
+    if (activeTab === 'audit-logs') {
+      fetchAuditLogs();
+      fetchTestDrafts();
+    }
   }, [activeTab]);
+
+  const fetchAuditLogs = async (action = auditActionFilter, email = auditEmailFilter) => {
+    setLoadingAuditLogs(true);
+    try {
+      const res = await axios.get(`${API_URL}/api/admin/audit-logs`, {
+        params: { limit: 200, action: action || undefined, email: email || undefined }
+      });
+      setAuditLogs(res.data?.logs || []);
+      setAuditLogsSource(res.data?.source || '');
+    } catch (err) {
+      console.error('Fetch audit logs error:', err);
+    } finally {
+      setLoadingAuditLogs(false);
+    }
+  };
+
+  const fetchTestDrafts = async (email = auditEmailFilter) => {
+    setLoadingTestDrafts(true);
+    try {
+      const res = await axios.get(`${API_URL}/api/admin/test-drafts`, {
+        params: { email: email || undefined }
+      });
+      setTestDrafts(res.data?.drafts || []);
+      setTestDraftsSource(res.data?.source || '');
+    } catch (err) {
+      console.error('Fetch test drafts error:', err);
+    } finally {
+      setLoadingTestDrafts(false);
+    }
+  };
 
   // Synchronize path
   useEffect(() => {
@@ -1133,6 +1179,21 @@ export default function AdminPortal() {
               >
                 <span className="material-symbols-outlined text-[20px]">manage_accounts</span>
                 Manage Workspace
+              </button>
+            </li>
+            )}
+            {(hasPerm('view_analytics') || hasPerm('manage_settings') || canManageAdmins) && (
+            <li>
+              <button
+                onClick={() => handleNavigation('audit-logs')}
+                className={`w-full flex items-center gap-3.5 px-4 py-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer border-none text-left ${
+                  !isAddTestView && activeTab === 'audit-logs'
+                    ? 'bg-primary/10 text-primary border-l-4 border-primary'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/40 bg-transparent'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[20px]">history</span>
+                Audit Logs
               </button>
             </li>
             )}
@@ -2990,6 +3051,276 @@ export default function AdminPortal() {
                       )}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {activeTab === 'audit-logs' && (
+                <div className="space-y-6 animate-in fade-in duration-300">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h2 className="font-headline font-black text-2xl sm:text-3xl text-slate-100 flex items-center gap-3">
+                        <span className="material-symbols-outlined text-primary text-3xl">history</span>
+                        Audit Logs & Exam Drafts
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                        Track all platform mutations and inspect live/saved student exam drafts.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      {(auditSubTab === 'logs' ? auditLogsSource : testDraftsSource) && (
+                        <span className="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                          Source: <strong className="text-cyan-400">{auditSubTab === 'logs' ? auditLogsSource : testDraftsSource}</strong>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => { fetchAuditLogs(); fetchTestDrafts(); }}
+                        className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+                      >
+                        <span className="material-symbols-outlined text-base">refresh</span>
+                        Refresh
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Sub-tabs & Filters */}
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#060913]/80 border border-slate-900/80 p-4 rounded-2xl">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setAuditSubTab('logs')}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                          auditSubTab === 'logs'
+                            ? 'bg-primary/20 text-primary border-primary/40'
+                            : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        Activity Logs ({auditLogs.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAuditSubTab('drafts')}
+                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                          auditSubTab === 'drafts'
+                            ? 'bg-primary/20 text-primary border-primary/40'
+                            : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                        }`}
+                      >
+                        Saved Exam Drafts ({testDrafts.length})
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        fetchAuditLogs(auditActionFilter, auditEmailFilter);
+                        fetchTestDrafts(auditEmailFilter);
+                      }}
+                      className="flex flex-wrap items-center gap-2"
+                    >
+                      <input
+                        type="text"
+                        placeholder="Filter by email..."
+                        value={auditEmailFilter}
+                        onChange={(e) => setAuditEmailFilter(e.target.value)}
+                        className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-primary w-44"
+                      />
+                      {auditSubTab === 'logs' && (
+                        <input
+                          type="text"
+                          placeholder="Filter by action/path..."
+                          value={auditActionFilter}
+                          onChange={(e) => setAuditActionFilter(e.target.value)}
+                          className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-primary w-48"
+                        />
+                      )}
+                      <button
+                        type="submit"
+                        className="px-3.5 py-2 rounded-xl bg-primary text-slate-950 font-black text-xs cursor-pointer border-none hover:brightness-110"
+                      >
+                        Apply
+                      </button>
+                      {(auditActionFilter || auditEmailFilter) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuditActionFilter('');
+                            setAuditEmailFilter('');
+                            fetchAuditLogs('', '');
+                            fetchTestDrafts('');
+                          }}
+                          className="px-3 py-2 rounded-xl bg-slate-900 text-slate-400 hover:text-white border border-slate-800 text-xs font-bold cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </form>
+                  </div>
+
+                  {/* Activity Logs Table */}
+                  {auditSubTab === 'logs' ? (
+                    <div className="bg-[#060913]/80 border border-slate-900/80 rounded-2xl overflow-hidden shadow-xl">
+                      {loadingAuditLogs ? (
+                        <div className="py-16 flex flex-col items-center justify-center text-slate-500 gap-3">
+                          <div className="w-8 h-8 border-4 border-t-primary rounded-full animate-spin opacity-60" />
+                          <p className="text-xs font-mono uppercase tracking-wider">Loading audit logs…</p>
+                        </div>
+                      ) : auditLogs.length === 0 ? (
+                        <div className="py-16 text-center text-slate-500 text-sm">
+                          No activity logs found matching the current filters.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead>
+                              <tr className="border-b border-slate-900 text-[10px] font-mono uppercase tracking-wider text-slate-500 bg-slate-950/60">
+                                <th className="py-3 px-4">Timestamp</th>
+                                <th className="py-3 px-4">Actor</th>
+                                <th className="py-3 px-4">Action</th>
+                                <th className="py-3 px-4">Status</th>
+                                <th className="py-3 px-4 text-right">Details</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-900/70 text-xs">
+                              {auditLogs.map((log, idx) => {
+                                const rowKey = log.id || idx;
+                                const isExpanded = expandedAuditId === rowKey;
+                                const statusOk = log.status_code >= 200 && log.status_code < 400;
+                                return (
+                                  <React.Fragment key={rowKey}>
+                                    <tr className="hover:bg-slate-900/40 transition-colors">
+                                      <td className="py-3 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                                        {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
+                                      </td>
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-slate-200">{log.actor_email || log.actor_id || 'System / Anonymous'}</div>
+                                        <div className="text-[10px] font-mono uppercase text-slate-500">{log.actor_role || 'user'}{log.ip_address ? ` • ${log.ip_address}` : ''}</div>
+                                      </td>
+                                      <td className="py-3 px-4 font-mono text-[11px] text-cyan-300">
+                                        {log.action}
+                                      </td>
+                                      <td className="py-3 px-4">
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                                          statusOk
+                                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                            : 'bg-rose-500/10 text-rose-400 border-rose-500/30'
+                                        }`}>
+                                          {log.status_code || '—'}
+                                        </span>
+                                      </td>
+                                      <td className="py-3 px-4 text-right">
+                                        <button
+                                          type="button"
+                                          onClick={() => setExpandedAuditId(isExpanded ? null : rowKey)}
+                                          className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-[11px] font-bold cursor-pointer"
+                                        >
+                                          {isExpanded ? 'Hide' : 'Inspect'}
+                                        </button>
+                                      </td>
+                                    </tr>
+                                    {isExpanded && (
+                                      <tr className="bg-slate-950/80">
+                                        <td colSpan={5} className="p-4">
+                                          <pre className="text-[11px] font-mono text-slate-300 bg-black/40 p-3 rounded-xl border border-slate-800 overflow-x-auto max-h-60">
+                                            {JSON.stringify(log.details || {}, null, 2)}
+                                          </pre>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </React.Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    /* Saved Exam Drafts Table */
+                    <div className="bg-[#060913]/80 border border-slate-900/80 rounded-2xl overflow-hidden shadow-xl">
+                      {loadingTestDrafts ? (
+                        <div className="py-16 flex flex-col items-center justify-center text-slate-500 gap-3">
+                          <div className="w-8 h-8 border-4 border-t-primary rounded-full animate-spin opacity-60" />
+                          <p className="text-xs font-mono uppercase tracking-wider">Loading exam drafts…</p>
+                        </div>
+                      ) : testDrafts.length === 0 ? (
+                        <div className="py-16 text-center text-slate-500 text-sm">
+                          No saved exam drafts found.
+                        </div>
+                      ) : (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead>
+                              <tr className="border-b border-slate-900 text-[10px] font-mono uppercase tracking-wider text-slate-500 bg-slate-950/60">
+                                <th className="py-3 px-4">Last Saved</th>
+                                <th className="py-3 px-4">Student</th>
+                                <th className="py-3 px-4">Test ID</th>
+                                <th className="py-3 px-4">Answered</th>
+                                <th className="py-3 px-4">Status</th>
+                                <th className="py-3 px-4 text-right">Responses</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-900/70 text-xs">
+                              {testDrafts.map((draft, idx) => {
+                                const dKey = draft.draft_key || idx;
+                                const isExpanded = expandedAuditId === dKey;
+                                const ansMap = draft.canonical_answers && Object.keys(draft.canonical_answers).length > 0
+                                  ? draft.canonical_answers
+                                  : (draft.answers || {});
+                                const ansCount = Object.keys(ansMap).length;
+                                return (
+                                  <React.Fragment key={dKey}>
+                                    <tr className="hover:bg-slate-900/40 transition-colors">
+                                      <td className="py-3 px-4 font-mono text-[11px] text-slate-400 whitespace-nowrap">
+                                        {draft.updated_at ? new Date(draft.updated_at).toLocaleString() : '—'}
+                                      </td>
+                                      <td className="py-3 px-4">
+                                        <div className="font-bold text-slate-200">{draft.email || draft.user_id || 'Anonymous'}</div>
+                                        {draft.user_id && <div className="text-[10px] font-mono text-slate-500">{draft.user_id}</div>}
+                                      </td>
+                                      <td className="py-3 px-4 font-mono text-[11px] text-cyan-300">
+                                        {draft.test_id}
+                                      </td>
+                                      <td className="py-3 px-4 font-mono font-bold text-slate-200">
+                                        {ansCount} Qs
+                                      </td>
+                                      <td className="py-3 px-4">
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold border ${
+                                          draft.submitted
+                                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                            : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                                        }`}>
+                                          {draft.submitted ? 'SUBMITTED' : 'IN PROGRESS'}
+                                        </span>
+                                      </td>
+                                      <td className="py-3 px-4 text-right">
+                                        <button
+                                          type="button"
+                                          onClick={() => setExpandedAuditId(isExpanded ? null : dKey)}
+                                          className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-[11px] font-bold cursor-pointer"
+                                        >
+                                          {isExpanded ? 'Hide' : 'View Answers'}
+                                        </button>
+                                      </td>
+                                    </tr>
+                                    {isExpanded && (
+                                      <tr className="bg-slate-950/80">
+                                        <td colSpan={6} className="p-4">
+                                          <pre className="text-[11px] font-mono text-slate-300 bg-black/40 p-3 rounded-xl border border-slate-800 overflow-x-auto max-h-60">
+                                            {JSON.stringify(ansMap, null, 2)}
+                                          </pre>
+                                        </td>
+                                      </tr>
+                                    )}
+                                  </React.Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </>
