@@ -256,6 +256,7 @@ export const NCERT_SUBTOPICS = {
       "Periodic & Oscillatory Motion, Period & Frequency",
       "Displacement as a Function of Time",
       "Simple Harmonic Motion (SHM) & Differential Equation",
+      "Velocity and Acceleration in Simple Harmonic Motion",
       "Phase & Phase Difference",
       "Oscillations of a Spring & Spring Systems",
       "Simple Pendulum & Physical Pendulum",
