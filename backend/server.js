@@ -2219,15 +2219,19 @@ app.get('/api/admin/student-analytics', async (req, res) => {
 
         const subjectScores = Object.keys(evalRes.subjScoresMap).map(s => {
           const item = evalRes.subjScoresMap[s];
-          if (!subjectAggMap[s]) subjectAggMap[s] = { totalScore: 0, totalMax: 0, correct: 0, wrong: 0 };
+          if (!subjectAggMap[s]) subjectAggMap[s] = { totalScore: 0, totalMax: 0, correct: 0, wrong: 0, skipped: 0 };
           subjectAggMap[s].totalScore += item.score;
           subjectAggMap[s].totalMax += item.maxScore;
           subjectAggMap[s].correct += item.correct;
           subjectAggMap[s].wrong += item.wrong;
+          subjectAggMap[s].skipped += item.skipped;
           return {
             subject: s,
             score: item.score,
-            maxScore: item.maxScore || 100
+            maxScore: item.maxScore || 100,
+            correct: item.correct,
+            wrong: item.wrong,
+            skipped: item.skipped
           };
         });
 
@@ -2268,6 +2272,9 @@ app.get('/api/admin/student-analytics', async (req, res) => {
           score: agg.totalScore,
           maxScore: agg.totalMax || 100,
           accuracy: acc,
+          correct: agg.correct,
+          wrong: agg.wrong,
+          skipped: agg.skipped,
           avgTimePerQ: '—'
         };
       });
@@ -2286,6 +2293,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         batchName,
         stream,
         testsAttempted: subs.length,
+        totalScore: totalMarksScored,
         avgScore,
         maxScore: subs.length > 0 ? Math.round(totalMaxMarks / subs.length) : (stream === 'NEET' ? 720 : 300),
         accuracy: overallAcc,

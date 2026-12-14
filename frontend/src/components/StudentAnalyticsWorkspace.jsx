@@ -1,5 +1,6 @@
-﻿import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import axios from 'axios';
+import { downloadXlsx } from '../utils/excelExport';
 import { API_URL } from '../config/api';
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -819,6 +820,308 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
     );
   }, [examAttendees, examStudentSearch]);
 
+  // ── Context-Aware Dataset Builder for Both On-Screen Table & Excel (.xlsx) Export ──
+  const activeAnalysisDataset = useMemo(() => {
+    const sanitizeFile = (str) => String(str || 'Report').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Report';
+
+    if (primaryCategory === 'exam') {
+      const examTitle = currentExam?.title || 'Exam';
+      const subjectSet = new Set();
+      (currentExam?.subjectBreakdown || []).forEach(sb => { if (sb?.name) subjectSet.add(sb.name); });
+      examAttendees.forEach(a => (a.subjects || []).forEach(s => { if (s?.name) subjectSet.add(s.name); }));
+      const subjects = Array.from(subjectSet);
+
+      const sourceList = examViewMode === 'overview'
+        ? examAttendees
+        : (currentExamStudent ? [currentExamStudent] : []);
+
+      const mapped = sourceList.map(a => {
+        const subjObj = {};
+        subjects.forEach(subName => {
+          const found = (a.subjects || []).find(s => s.name === subName);
+          subjObj[subName] = {
+            correct: found?.correct ?? 0,
+            wrong: found?.wrong ?? 0,
+            skipped: found?.skipped ?? 0,
+            score: found?.score ?? 0
+          };
+        });
+        return {
+          id: a.id,
+          name: a.name,
+          rollNo: a.rollNo,
+          subjects: subjObj,
+          totalMarks: typeof a.score === 'number' ? a.score : 0
+        };
+      });
+
+      mapped.sort((a, b) => b.totalMarks - a.totalMarks);
+      const rows = mapped.map((r, idx) => ({ ...r, rank: idx + 1 }));
+
+      return {
+        mode: examViewMode === 'overview' ? 'exam-overview' : 'exam-individual',
+        showTestColumn: false,
+        title: examViewMode === 'overview'
+          ? `${examTitle} — Subject-Wise Ranked Analysis (${rows.length} Students)`
+          : `${examTitle} — ${currentExamStudent?.name || 'Student'} Subject-Wise Analysis`,
+        fileName: examViewMode === 'overview'
+          ? `${sanitizeFile(examTitle)}_Cohort_Analysis.xlsx`
+          : `${sanitizeFile(examTitle)}_${sanitizeFile(currentExamStudent?.name)}_Analysis.xlsx`,
+        subjects,
+        rows
+      };
+    }
+
+    // primaryCategory === 'class'
+    if (classViewMode === 'cohort') {
+      const subjectSet = new Set();
+      classStudents.forEach(s => (s.subjects || []).forEach(sub => { if (sub?.name) subjectSet.add(sub.name); }));
+      const subjects = Array.from(subjectSet);
+
+      const mapped = classStudents.map(s => {
+        const subjObj = {};
+        subjects.forEach(subName => {
+          const found = (s.subjects || []).find(sub => sub.name === subName);
+          subjObj[subName] = {
+            correct: found?.correct ?? 0,
+            wrong: found?.wrong ?? 0,
+            skipped: found?.skipped ?? 0,
+            score: found?.score ?? 0
+          };
+        });
+        const totalMarks = typeof s.totalScore === 'number'
+          ? s.totalScore
+          : (s.subjects || []).reduce((acc, sub) => acc + (sub.score || 0), 0);
+        return {
+          id: s.id,
+          name: s.name,
+          rollNo: s.rollNo,
+          subjects: subjObj,
+          totalMarks
+        };
+      });
+
+      mapped.sort((a, b) => b.totalMarks - a.totalMarks);
+      const rows = mapped.map((r, idx) => ({ ...r, rank: idx + 1 }));
+
+      return {
+        mode: 'class-cohort',
+        showTestColumn: false,
+        title: `${selectedClass} (${selectedBatch}) — Subject-Wise Ranked Analysis (${rows.length} Students)`,
+        fileName: `${sanitizeFile(selectedClass)}_${sanitizeFile(selectedBatch)}_Cohort_Analysis.xlsx`,
+        subjects,
+        rows
+      };
+    }
+
+    // classViewMode === 'individual'
+    const stu = currentClassStudent;
+    const history = stu?.testHistory || [];
+    const subjectSet = new Set();
+    history.forEach(t => (t.subjectScores || []).forEach(sc => { if (sc?.subject) subjectSet.add(sc.subject); }));
+    (stu?.subjects || []).forEach(sub => { if (sub?.name) subjectSet.add(sub.name); });
+    const subjects = Array.from(subjectSet);
+
+    const mapped = history.length > 0
+      ? history.map((t, idx) => {
+          const subjObj = {};
+          subjects.forEach(subName => {
+            const found = (t.subjectScores || []).find(sc => sc.subject === subName);
+            subjObj[subName] = {
+              correct: found?.correct ?? 0,
+              wrong: found?.wrong ?? 0,
+              skipped: found?.skipped ?? 0,
+              score: found?.score ?? 0
+            };
+          });
+          return {
+            id: t.id || idx,
+            name: stu?.name || 'Student',
+            rollNo: stu?.rollNo || '',
+            label: t.title || `Test ${idx + 1}`,
+            subjects: subjObj,
+            totalMarks: typeof t.score === 'number' ? t.score : 0
+          };
+        })
+      : (stu ? [{
+          id: stu.id,
+          name: stu.name,
+          rollNo: stu.rollNo,
+          label: 'No Attempts Yet',
+          subjects: Object.fromEntries(subjects.map(subName => [subName, { correct: 0, wrong: 0, skipped: 0, score: 0 }])),
+          totalMarks: 0
+        }] : []);
+
+    mapped.sort((a, b) => b.totalMarks - a.totalMarks);
+    const rows = mapped.map((r, idx) => ({ ...r, rank: idx + 1 }));
+
+    return {
+      mode: 'class-individual',
+      showTestColumn: true,
+      title: `${stu?.name || 'Student'} — Subject-Wise Test Analysis`,
+      fileName: `${sanitizeFile(stu?.name)}_Performance_Analysis.xlsx`,
+      subjects,
+      rows
+    };
+  }, [
+    primaryCategory,
+    examViewMode,
+    classViewMode,
+    currentExam,
+    examAttendees,
+    currentExamStudent,
+    classStudents,
+    currentClassStudent,
+    selectedClass,
+    selectedBatch
+  ]);
+
+  const handleDownloadExcel = () => {
+    const { title, fileName, subjects, rows, showTestColumn } = activeAnalysisDataset;
+    if (!rows || rows.length === 0) return;
+
+    const fixedCount = showTestColumn ? 3 : 2;
+    const totalCols = fixedCount + subjects.length * 4 + 1;
+
+    const titleRow = [title, ...Array(Math.max(0, totalCols - 1)).fill('')];
+    const headerRow1 = [
+      'Rank',
+      'Student Name',
+      ...(showTestColumn ? ['Exam / Test'] : []),
+      ...subjects.flatMap(s => [s, '', '', '']),
+      'Total Marks'
+    ];
+    const headerRow2 = [
+      '',
+      '',
+      ...(showTestColumn ? [''] : []),
+      ...subjects.flatMap(() => ['Correct', 'Incorrect', 'Unattempted', 'Score']),
+      ''
+    ];
+
+    const dataRows = rows.map(r => [
+      r.rank,
+      r.name,
+      ...(showTestColumn ? [r.label || '—'] : []),
+      ...subjects.flatMap(subName => {
+        const sub = r.subjects[subName] || { correct: 0, wrong: 0, skipped: 0, score: 0 };
+        return [sub.correct, sub.wrong, sub.skipped, sub.score];
+      }),
+      r.totalMarks
+    ]);
+
+    const aoa = [titleRow, headerRow1, headerRow2, ...dataRows];
+
+    const merges = [
+      { s: { r: 0, c: 0 }, e: { r: 0, c: totalCols - 1 } },
+      { s: { r: 1, c: 0 }, e: { r: 2, c: 0 } },
+      { s: { r: 1, c: 1 }, e: { r: 2, c: 1 } },
+      { s: { r: 1, c: totalCols - 1 }, e: { r: 2, c: totalCols - 1 } }
+    ];
+    if (showTestColumn) {
+      merges.push({ s: { r: 1, c: 2 }, e: { r: 2, c: 2 } });
+    }
+    subjects.forEach((_, sIdx) => {
+      const startCol = fixedCount + sIdx * 4;
+      merges.push({ s: { r: 1, c: startCol }, e: { r: 1, c: startCol + 3 } });
+    });
+
+    const colWidths = [
+      8,
+      26,
+      ...(showTestColumn ? [28] : []),
+      ...subjects.flatMap(() => [10, 11, 13, 10]),
+      13
+    ];
+
+    downloadXlsx({
+      rows: aoa,
+      merges,
+      colWidths,
+      sheetName: 'Analysis',
+      fileName
+    });
+  };
+
+  const renderSubjectWiseBreakdownTable = () => {
+    const { title, subjects, rows, showTestColumn } = activeAnalysisDataset;
+    if (!rows || rows.length === 0 || subjects.length === 0) return null;
+    return (
+      <div className="bg-[#060913]/60 border border-slate-900/60 rounded-2xl overflow-hidden shadow-xl">
+        <div className="p-6 border-b border-slate-900/60 flex justify-between items-center flex-wrap gap-4">
+          <div>
+            <h3 className="font-headline font-bold text-lg text-slate-100 flex items-center gap-2">
+              <span className="material-symbols-outlined text-cyan-400">table_chart</span>
+              {title}
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Ranked in descending order of Total Marks with subject-wise Correct, Incorrect, Unattempted, and Score.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownloadExcel}
+            className="px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shadow-sm active:scale-95"
+          >
+            <span className="material-symbols-outlined text-base">download</span>
+            <span>Export Excel (.xlsx)</span>
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-slate-900/80 bg-slate-950/60 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Rank</th>
+                <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Student Name</th>
+                {showTestColumn && <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Exam / Test</th>}
+                {subjects.map((subName) => (
+                  <th key={subName} colSpan={4} className="p-2.5 text-center border-r border-slate-900/70 text-cyan-300 font-black">
+                    {subName}
+                  </th>
+                ))}
+                <th rowSpan={2} className="p-3.5 text-right text-slate-200 font-black">Total Marks</th>
+              </tr>
+              <tr className="border-b border-slate-900/80 bg-slate-950/40 text-[10px] font-mono uppercase tracking-wider">
+                {subjects.map((subName) => (
+                  <React.Fragment key={subName}>
+                    <th className="py-2 px-2.5 text-center text-emerald-400">Correct</th>
+                    <th className="py-2 px-2.5 text-center text-rose-400">Incorrect</th>
+                    <th className="py-2 px-2.5 text-center text-slate-400">Unattempted</th>
+                    <th className="py-2 px-2.5 text-center text-cyan-300 border-r border-slate-900/70">Score</th>
+                  </React.Fragment>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-900/60 text-xs text-slate-300">
+              {rows.map((r) => (
+                <tr key={r.id || r.rank} className="hover:bg-slate-900/40 transition-colors">
+                  <td className="p-3.5 font-headline font-black text-cyan-400 border-r border-slate-900/50">#{r.rank}</td>
+                  <td className="p-3.5 font-bold text-slate-100 whitespace-nowrap border-r border-slate-900/50">{r.name}</td>
+                  {showTestColumn && (
+                    <td className="p-3.5 text-slate-300 whitespace-nowrap border-r border-slate-900/50">{r.label || '—'}</td>
+                  )}
+                  {subjects.map((subName) => {
+                    const sub = r.subjects[subName] || { correct: 0, wrong: 0, skipped: 0, score: 0 };
+                    return (
+                      <React.Fragment key={subName}>
+                        <td className="py-3 px-2.5 text-center font-mono text-emerald-400 font-bold">{sub.correct}</td>
+                        <td className="py-3 px-2.5 text-center font-mono text-rose-400 font-bold">{sub.wrong}</td>
+                        <td className="py-3 px-2.5 text-center font-mono text-slate-400">{sub.skipped}</td>
+                        <td className="py-3 px-2.5 text-center font-mono text-cyan-300 font-black border-r border-slate-900/50">{sub.score}</td>
+                      </React.Fragment>
+                    );
+                  })}
+                  <td className="p-3.5 text-right font-mono font-black text-white text-sm">{r.totalMarks}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       
@@ -849,6 +1152,16 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             >
               <span className={`material-symbols-outlined text-[13px] ${isLoadingLive ? 'animate-spin' : ''}`}>sync</span>
               {isLoadingLive ? 'Syncing...' : 'Sync Live'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadExcel}
+              disabled={!activeAnalysisDataset.rows || activeAnalysisDataset.rows.length === 0}
+              className="px-2.5 py-0.5 rounded-md bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-[10px] font-mono font-bold flex items-center gap-1 cursor-pointer transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+              title={`Download ${activeAnalysisDataset.fileName}`}
+            >
+              <span className="material-symbols-outlined text-[13px]">download</span>
+              Export Excel (.xlsx)
             </button>
           </div>
           <h2 className="font-headline font-black text-2xl md:text-3xl text-slate-100">
@@ -1355,6 +1668,9 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                       </table>
                     </div>
                   </div>
+
+                  {/* Subject-Wise Ranked Analysis Table */}
+                  {renderSubjectWiseBreakdownTable()}
                 </div>
               )}
             </div>
@@ -1459,6 +1775,9 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                   </table>
                 </div>
               </div>
+
+              {/* Subject-Wise Ranked Analysis Table */}
+              {renderSubjectWiseBreakdownTable()}
             </div>
           )}
         </div>
@@ -1823,6 +2142,9 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                   No submissions found for this exam yet.
                 </div>
               )}
+
+              {/* Subject-Wise Ranked Analysis Table */}
+              {renderSubjectWiseBreakdownTable()}
             </div>
           )}
 
@@ -1954,6 +2276,9 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                   </table>
                 </div>
               </div>
+
+              {/* Subject-Wise Ranked Analysis Table */}
+              {renderSubjectWiseBreakdownTable()}
             </div>
           )}
         </div>
