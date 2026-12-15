@@ -2115,9 +2115,17 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     const { data: submissions, error: sErr } = await supabaseAdmin.from('submissions').select('*').order('created_at', { ascending: true });
     if (sErr) throw sErr;
 
+    const savedOrdersMap = getStoredQuestionOrders();
     const testMap = {};
     (tests || []).forEach(t => {
-      testMap[t.id] = { ...t, questions: questionsByTest[t.id] || [] };
+      const savedOrder = Array.isArray(t.question_order)
+        ? t.question_order
+        : (Array.isArray(savedOrdersMap[String(t.id)]) ? savedOrdersMap[String(t.id)] : null);
+      testMap[t.id] = {
+        ...t,
+        questions: questionsByTest[t.id] || [],
+        savedOrder
+      };
     });
 
     const studentSubMap = {};
@@ -2127,7 +2135,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
     });
 
     // Helper to evaluate a submission against sorted test questions accurately
-    const evaluateSubmission = (sub, qList) => {
+    const evaluateSubmission = (sub, qList, savedOrder = null) => {
       const responses = sub.answers?.responses || {};
       const subjScoresMap = {};
       let computedCorrect = 0;
@@ -2135,7 +2143,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
       let computedSkipped = 0;
       let computedScore = 0;
 
-      const qMatrix = qList.map((q, qIdx) => {
+      const rawMatrix = qList.map((q, qIdx) => {
         const subj = q.subject || 'General';
         if (!subjScoresMap[subj]) {
           subjScoresMap[subj] = { score: 0, maxScore: 0, correct: 0, wrong: 0, skipped: 0 };
@@ -2166,6 +2174,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
 
         const hasResp = resp !== undefined && resp !== null && String(resp).trim() !== '';
         return {
+          id: q.id,
           qNum: qIdx + 1,
           status,
           studentTime: '—',
@@ -2182,6 +2191,12 @@ app.get('/api/admin/student-analytics', async (req, res) => {
           explanation: q.explanation || ''
         };
       });
+
+      const orderedMatrix = applyQuestionOrder(rawMatrix, savedOrder).map((item, idx) => ({
+        ...item,
+        qNum: idx + 1
+      }));
+      const qMatrix = orderedMatrix;
 
       const finalScore = typeof sub.score === 'number' ? sub.score : computedScore;
       const finalCorrect = typeof sub.correct_count === 'number' ? sub.correct_count : computedCorrect;
@@ -2347,7 +2362,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
       // Evaluate all attendees first so exam-level topper, average, median & distribution match 100%
       const evaluatedSubs = testSubs.map(sub => ({
         sub,
-        evalRes: evaluateSubmission(sub, qList)
+        evalRes: evaluateSubmission(sub, qList, t.savedOrder)
       }));
       evaluatedSubs.sort((a, b) => b.evalRes.finalScore - a.evalRes.finalScore);
 
@@ -3690,7 +3705,8 @@ app.post('/api/admin/tests/:id/questions', async (req, res) => {
 
     // 2. Insert newly created/extracted questions
     if (Array.isArray(newQuestions) && newQuestions.length > 0) {
-      const questionsToInsert = newQuestions.map(q => {
+      const baseTime = Date.now();
+      const questionsToInsert = newQuestions.map((q, idx) => {
         const rawType = q.question_pattern || q.type || 'MCQ';
         const isNum = (rawType.toUpperCase() === 'INTEGER' || rawType.toUpperCase() === 'NUMERICAL');
         const pat = isNum ? 'NUMERICAL' : 'MCQ';
@@ -3711,7 +3727,8 @@ app.post('/api/admin/tests/:id/questions', async (req, res) => {
           correct_answer: isNum ? String(q.correct_answer || '') : normalizeOptionLetter(q.correct_answer),
           image_url: q.image_url || null,
           sub_text: sanitizeMathText(q.sub_text) || null,
-          explanation: sanitizeMathText(q.explanation || q.solution) || null
+          explanation: sanitizeMathText(q.explanation || q.solution) || null,
+          created_at: new Date(baseTime + idx * 1000).toISOString()
         };
       });
 
