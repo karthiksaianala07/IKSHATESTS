@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import axios from 'axios';
 import { downloadXlsx } from '../utils/excelExport';
+import LatexRenderer from './LatexRenderView';
+import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { API_URL } from '../config/api';
 
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -2099,22 +2101,23 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
 
                     {/* Inspected Question Detail Box */}
                     {inspectedQuestion && (
-                      <div className="bg-slate-950/80 border border-slate-800 p-5 rounded-xl space-y-3 animate-in fade-in duration-200">
-                        <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-800 pb-2">
-                          <div className="flex items-center gap-2">
+                      <div className="bg-slate-950/80 border border-slate-800 p-5 rounded-xl space-y-4 animate-in fade-in duration-200">
+                        <div className="flex justify-between items-center flex-wrap gap-2 border-b border-slate-800 pb-3">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className="font-mono font-bold text-sm text-cyan-300">
                               Question #{inspectedQuestion.qNum}
                             </span>
-                            <span className="text-xs text-slate-400">Â· {inspectedQuestion.subject} ({inspectedQuestion.topic})</span>
+                            <span className="text-xs text-slate-400">• {inspectedQuestion.subject} ({inspectedQuestion.topic})</span>
                           </div>
                           <button
                             onClick={() => setInspectedQuestion(null)}
-                            className="text-xs text-slate-500 hover:text-slate-300"
+                            className="text-xs text-slate-400 hover:text-white cursor-pointer bg-slate-900 px-2.5 py-1 rounded-lg border border-slate-800"
                           >
                             Close
                           </button>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
+
+                        <div className={`grid grid-cols-1 ${inspectedQuestion.status !== 'correct' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 text-xs font-mono`}>
                           <div className="p-3 bg-slate-900/60 rounded-lg border border-slate-800">
                             <span className="text-slate-500 block text-[10px] uppercase font-bold">Outcome</span>
                             <span className={`font-bold ${
@@ -2125,14 +2128,106 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                             </span>
                           </div>
                           <div className="p-3 bg-slate-900/60 rounded-lg border border-slate-800">
-                            <span className="text-slate-500 block text-[10px] uppercase font-bold">Student Time Spent</span>
-                            <span className="font-bold text-slate-200">{inspectedQuestion.studentTime}</span>
+                            <span className="text-slate-500 block text-[10px] uppercase font-bold">Answer Given by Student</span>
+                            <span className={`font-bold ${
+                              inspectedQuestion.status === 'correct' ? 'text-emerald-400' :
+                              inspectedQuestion.status === 'wrong' ? 'text-rose-400' : 'text-slate-400'
+                            }`}>
+                              {inspectedQuestion.studentAnswer !== null && inspectedQuestion.studentAnswer !== undefined && inspectedQuestion.studentAnswer !== ''
+                                ? inspectedQuestion.studentAnswer
+                                : 'Not Attempted (Skipped)'}
+                            </span>
                           </div>
-                          <div className="p-3 bg-slate-900/60 rounded-lg border border-slate-800">
-                            <span className="text-slate-500 block text-[10px] uppercase font-bold">Topper Benchmark Time</span>
-                            <span className="font-bold text-emerald-400">{inspectedQuestion.topperTime}</span>
-                          </div>
+                          {inspectedQuestion.status !== 'correct' && (
+                            <div className="p-3 bg-emerald-950/30 rounded-lg border border-emerald-700/40">
+                              <span className="text-emerald-400/80 block text-[10px] uppercase font-bold">Correct Answer</span>
+                              <span className="font-bold text-emerald-300">
+                                {inspectedQuestion.correctAnswer !== null && inspectedQuestion.correctAnswer !== undefined && inspectedQuestion.correctAnswer !== ''
+                                  ? inspectedQuestion.correctAnswer
+                                  : '—'}
+                              </span>
+                            </div>
+                          )}
                         </div>
+
+                        {/* Full Question Content */}
+                        {inspectedQuestion.text && (
+                          <div className="p-4 rounded-xl bg-slate-900/50 border border-slate-800/80 space-y-3">
+                            <div className="text-sm text-slate-100 leading-relaxed font-medium">
+                              <LatexRenderer text={inspectedQuestion.text} />
+                            </div>
+                            {inspectedQuestion.image_url && (
+                              <img
+                                src={inspectedQuestion.image_url}
+                                alt={`Question ${inspectedQuestion.qNum} diagram`}
+                                className="max-h-60 rounded-lg border border-slate-800 object-contain bg-black/20 p-1"
+                              />
+                            )}
+                            {inspectedQuestion.sub_text && (
+                              <div className="text-xs text-slate-300 leading-relaxed">
+                                <LatexRenderer text={inspectedQuestion.sub_text} />
+                              </div>
+                            )}
+
+                            {Array.isArray(inspectedQuestion.options) && inspectedQuestion.options.length > 0 && (
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-2 border-t border-slate-800/70">
+                                {inspectedQuestion.options.map((opt, optIdx) => {
+                                  const optLetter = String.fromCharCode(65 + optIdx);
+                                  const isObj = typeof opt === 'object' && opt !== null;
+                                  const optText = isObj ? (opt.text || '') : String(opt || '');
+                                  const optImg = isObj ? opt.image_url : null;
+
+                                  const normStudent = inspectedQuestion.studentAnswer
+                                    ? normalizeOptionLetter(inspectedQuestion.studentAnswer, 'MCQ')
+                                    : '';
+                                  const normCorrect = inspectedQuestion.correctAnswer
+                                    ? normalizeOptionLetter(inspectedQuestion.correctAnswer, 'MCQ')
+                                    : '';
+
+                                  const isStudentChoice = normStudent === optLetter;
+                                  const isCorrectOpt = normCorrect === optLetter;
+
+                                  let optCardStyle = 'bg-slate-950/60 border-slate-800 text-slate-300';
+                                  if (isCorrectOpt && (inspectedQuestion.status !== 'correct' || isStudentChoice)) {
+                                    optCardStyle = 'bg-emerald-950/40 border-emerald-500/60 text-emerald-100';
+                                  } else if (isStudentChoice && inspectedQuestion.status === 'wrong') {
+                                    optCardStyle = 'bg-rose-950/40 border-rose-500/60 text-rose-100';
+                                  }
+
+                                  return (
+                                    <div key={optIdx} className={`p-3 rounded-lg border text-xs flex flex-col gap-1.5 ${optCardStyle}`}>
+                                      <div className="flex items-start justify-between gap-2">
+                                        <div className="flex items-start gap-2">
+                                          <span className="font-mono font-bold shrink-0">({optLetter})</span>
+                                          <span><LatexRenderer text={optText} /></span>
+                                        </div>
+                                        <div className="flex items-center gap-1 shrink-0">
+                                          {isStudentChoice && (
+                                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
+                                              inspectedQuestion.status === 'correct'
+                                                ? 'bg-emerald-500/20 text-emerald-300'
+                                                : 'bg-rose-500/20 text-rose-300'
+                                            }`}>
+                                              Student
+                                            </span>
+                                          )}
+                                          {isCorrectOpt && inspectedQuestion.status !== 'correct' && (
+                                            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300">
+                                              Correct
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                      {optImg && (
+                                        <img src={optImg} alt={`Option ${optLetter}`} className="max-h-28 object-contain rounded ml-5 border border-slate-800" />
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

@@ -162,7 +162,7 @@ async function recordAuditLog({
           auditTableAvailable = false;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 }
 
@@ -196,7 +196,7 @@ async function saveTestDraft({ testId, userId = null, email = null, answers = {}
       if (error && (error.code === '42P01' || error.code === 'PGRST205' || (error.message && error.message.includes('test_drafts')))) {
         draftsTableAvailable = false;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
   return payload;
 }
@@ -216,7 +216,7 @@ async function getTestDraft({ testId, userId = null, email = null }) {
       if (error && (error.code === '42P01' || error.code === 'PGRST205' || (error.message && error.message.includes('test_drafts')))) {
         draftsTableAvailable = false;
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   const draftsMap = readJsonFileSafe(testDraftsFilePath, {});
@@ -630,7 +630,7 @@ app.get('/api/admin/audit-logs', async (req, res) => {
         if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
           auditTableAvailable = false;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     let logs = readJsonFileSafe(auditLogsFilePath, []);
@@ -664,7 +664,7 @@ app.get('/api/admin/test-drafts', async (req, res) => {
         if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
           draftsTableAvailable = false;
         }
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const draftsMap = readJsonFileSafe(testDraftsFilePath, {});
@@ -1319,7 +1319,7 @@ async function getAdminExclusionSets() {
       if (a.email) adminEmails.add(String(a.email).trim().toLowerCase());
       if (a.user_id) adminUserIds.add(String(a.user_id).trim().toLowerCase());
     });
-  } catch (e) {}
+  } catch (e) { }
 
   return { adminIds, adminEmails, adminUserIds };
 }
@@ -1450,7 +1450,7 @@ async function isPrivilegedAdminRequester(req) {
           return true;
         }
       }
-    } catch (e) {}
+    } catch (e) { }
   }
 
   return false;
@@ -1574,7 +1574,7 @@ app.post('/api/admin/staff', async (req, res) => {
     }
 
     // Ensure no stale student row exists in public.profiles for this new admin
-    await supabaseAdmin.from('profiles').delete().eq('id', newId).catch(() => {});
+    await supabaseAdmin.from('profiles').delete().eq('id', newId).catch(() => { });
 
     res.json({
       success: true,
@@ -2164,13 +2164,22 @@ app.get('/api/admin/student-analytics', async (req, res) => {
           computedSkipped += 1;
         }
 
+        const hasResp = resp !== undefined && resp !== null && String(resp).trim() !== '';
         return {
           qNum: qIdx + 1,
           status,
           studentTime: '—',
           topperTime: '—',
           subject: subj,
-          topic: q.chapter || `${subj} Problem`
+          topic: q.chapter || `${subj} Problem`,
+          question_pattern: q.question_pattern || 'MCQ',
+          text: q.text || '',
+          sub_text: q.sub_text || '',
+          image_url: q.image_url || null,
+          options: Array.isArray(q.options) ? q.options : [],
+          studentAnswer: hasResp ? String(resp).trim() : null,
+          correctAnswer: q.correct_answer ?? null,
+          explanation: q.explanation || ''
         };
       });
 
