@@ -5,9 +5,9 @@ import LatexRenderer from './LatexRenderView';
 import { normalizeOptionLetter } from '../utils/answerEvaluation';
 import { API_URL } from '../config/api';
 
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-// â”€â”€ COMPONENT: Student Subject Marks Progression Line Graph â”€â”€â”€â”€â”€
-// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ─────────────────────────────────────────────────────────────────
+// ── COMPONENT: Student Subject Marks Progression Line Graph ─────
+// ─────────────────────────────────────────────────────────────────
 const SUBJECT_THEME = {
   Physics: {
     stroke: '#38bdf8', // sky-400
@@ -496,7 +496,7 @@ function StudentSubjectMarksLineGraph({ student }) {
                       fontSize="9"
                       fontWeight="bold"
                     >
-                      {exam.title.length > 14 ? exam.title.slice(0, 12) + 'â€¦' : exam.title}
+                      {exam.title.length > 14 ? exam.title.slice(0, 12) + '…' : exam.title}
                     </text>
 
                     {/* Transparent hover capture zone */}
@@ -697,17 +697,17 @@ function StudentSubjectMarksLineGraph({ student }) {
 }
 
 export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
-  // â”€â”€ Primary Category: 'class' or 'exam' â”€â”€
+  // ── Primary Category: 'class' or 'exam' ──
   const [primaryCategory, setPrimaryCategory] = useState('class');
 
-  // â”€â”€ Category 1: Class & Batch State â”€â”€
+  // ── Category 1: Class & Batch State ──
   const [selectedClass, setSelectedClass] = useState('All Classes'); // 'Class 11', 'Class 12', 'Dropper / Repeaters', 'All Classes'
   const [selectedBatch, setSelectedBatch] = useState('All Batches');
   const [classViewMode, setClassViewMode] = useState('individual'); // 'individual' | 'cohort'
   const [classStudentSearch, setClassStudentSearch] = useState('');
   const [selectedStudentId, setSelectedStudentId] = useState('');
 
-  // â”€â”€ Category 2: Exam State â”€â”€
+  // ── Category 2: Exam State ──
   const [selectedExamId, setSelectedExamId] = useState('');
   const [examViewMode, setExamViewMode] = useState('individual'); // 'individual' | 'overview'
   const [examStudentSearch, setExamStudentSearch] = useState('');
@@ -716,7 +716,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
   // Selected question in individual exam matrix
   const [inspectedQuestion, setInspectedQuestion] = useState(null);
 
-  // â”€â”€ Live Database Analytics State â”€â”€
+  // ── Live Database Analytics State ──
   const [liveStudents, setLiveStudents] = useState([]);
   const [liveExams, setLiveExams] = useState([]);
   const [isLoadingLive, setIsLoadingLive] = useState(true);
@@ -753,12 +753,12 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
     fetchLiveAnalytics();
   }, []);
 
-  // â”€â”€ Resolve All Students: Live DB accounts only (no dummy profiles) â”€â”€
+  // ── Resolve All Students: Live DB accounts only (no dummy profiles) ──
   const allStudents = useMemo(() => {
     return liveStudents || [];
   }, [liveStudents]);
 
-  // â”€â”€ Resolve All Exams: Live DB tests only (no dummy exams) â”€â”€
+  // ── Resolve All Exams: Live DB tests only (no dummy exams) ──
   const allExams = useMemo(() => {
     return liveExams || [];
   }, [liveExams]);
@@ -1127,7 +1127,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       
-      {/* â”€â”€ 1. Top Bar & Primary Category Selector â”€â”€ */}
+      {/* ── 1. Top Bar & Primary Category Selector ── */}
       <div className="bg-[#060913]/60 border border-slate-900/60 p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
         <div>
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
@@ -1137,7 +1137,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             {liveDataActive ? (
               <span className="px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-800/50 text-emerald-400 text-[10px] font-mono font-bold flex items-center gap-1.5">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                Live Database Active ({allStudents.length} Students â€¢ {allExams.length} Exams)
+                Live Database Active ({allStudents.length} Students • {allExams.length} Exams)
               </span>
             ) : (
               <span className="px-2.5 py-0.5 rounded-full bg-amber-950/70 border border-amber-800/50 text-amber-400 text-[10px] font-mono font-bold flex items-center gap-1.5">
@@ -1204,9 +1204,9 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
         </div>
       </div>
 
-      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      {/* â”€â”€ CATEGORY 1: CLASS ANALYTICS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ───────────────────────────────────────────────────────────────── */}
+      {/* ── CATEGORY 1: CLASS ANALYTICS ────────────────────────────────── */}
+      {/* ───────────────────────────────────────────────────────────────── */}
       {primaryCategory === 'class' && (
         <div className="space-y-8 animate-in fade-in duration-300">
           
@@ -1291,7 +1291,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             )}
           </div>
 
-          {/* â”€â”€ Sub-View A: Individual Student Analysis in Class â”€â”€ */}
+          {/* ── Sub-View A: Individual Student Analysis in Class ── */}
           {classViewMode === 'individual' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               
@@ -1373,7 +1373,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                               <span className="font-bold text-xs text-slate-200">{s.name}</span>
                             </div>
                             <div className="flex items-center gap-2">
-                              <span className="text-[10px] text-slate-400 font-mono uppercase">{s.classCohort} â€¢ {s.batchName || 'General'}</span>
+                              <span className="text-[10px] text-slate-400 font-mono uppercase">{s.classCohort} • {s.batchName || 'General'}</span>
                               <span className="text-[10px] text-emerald-400 font-bold">{s.accuracy}% Acc</span>
                             </div>
                           </div>
@@ -1394,7 +1394,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                       ) : (
                         classStudents.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.rollNo} â€” {s.name} ({s.classCohort} â€¢ {s.batchName || 'General'})
+                            {s.rollNo} — {s.name} ({s.classCohort} • {s.batchName || 'General'})
                           </option>
                         ))
                       )}
@@ -1425,7 +1425,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                             Roll No: {currentClassStudent.rollNo}
                           </span>
                           <span className="px-2.5 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold uppercase">
-                            {currentClassStudent.classCohort} â€¢ {currentClassStudent.batchName || 'General'} â€¢ {currentClassStudent.stream}
+                            {currentClassStudent.classCohort} • {currentClassStudent.batchName || 'General'} • {currentClassStudent.stream}
                           </span>
                           <span className="px-2 py-0.5 rounded bg-emerald-950/60 text-emerald-400 border border-emerald-800/40 text-[10px] font-bold">
                             {currentClassStudent.status}
@@ -1435,7 +1435,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                           {currentClassStudent.name}
                         </h3>
                         <p className="text-xs text-slate-400 font-mono mt-0.5">
-                          {currentClassStudent.email} â€¢ Streak: {currentClassStudent.streak}
+                          {currentClassStudent.email} • Streak: {currentClassStudent.streak}
                         </p>
                       </div>
                     </div>
@@ -1492,7 +1492,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     </div>
                   </div>
 
-                  {/* â”€â”€ 30-Day Subject Marks Progression Line Graph â”€â”€ */}
+                  {/* ── 30-Day Subject Marks Progression Line Graph ── */}
                   <StudentSubjectMarksLineGraph student={currentClassStudent} />
 
                   {/* Subject Breakdown & Topic Heatmap */}
@@ -1678,7 +1678,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             </div>
           )}
 
-          {/* â”€â”€ Sub-View B: Entire Class as a Whole â”€â”€ */}
+          {/* ── Sub-View B: Entire Class as a Whole ── */}
           {classViewMode === 'cohort' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               {/* Cohort Overview Bento Row */}
@@ -1686,7 +1686,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                 <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Class Roster Size</span>
                   <h4 className="text-3xl font-black text-slate-100">{classStudents.length} Students</h4>
-                  <p className="text-[11px] text-emerald-400 font-bold">{selectedClass} â€¢ {selectedBatch}</p>
+                  <p className="text-[11px] text-emerald-400 font-bold">{selectedClass} • {selectedBatch}</p>
                 </div>
                 <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-2">
                   <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-bold">Class Average Score</span>
@@ -1785,9 +1785,9 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
         </div>
       )}
 
-      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      {/* â”€â”€ CATEGORY 2: EXAM ANALYTICS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
-      {/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
+      {/* ───────────────────────────────────────────────────────────────── */}
+      {/* ── CATEGORY 2: EXAM ANALYTICS ─────────────────────────────────── */}
+      {/* ───────────────────────────────────────────────────────────────── */}
       {primaryCategory === 'exam' && (
         <div className="space-y-8 animate-in fade-in duration-300">
           
@@ -1809,7 +1809,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
               >
                 {allExams.map((ex) => (
                   <option key={ex.id} value={ex.id}>
-                    {ex.title} ({ex.category}) â€” {ex.date}
+                    {ex.title} ({ex.category}) — {ex.date}
                   </option>
                 ))}
               </select>
@@ -1852,7 +1852,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             </div>
           </div>
 
-          {/* â”€â”€ Sub-View A: Individual Student Performance in this Exam â”€â”€ */}
+          {/* ── Sub-View A: Individual Student Performance in this Exam ── */}
           {examViewMode === 'individual' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               
@@ -1951,7 +1951,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     >
                       {examAttendees.map((a) => (
                         <option key={a.id} value={a.id}>
-                          {a.rollNo} â€” {a.name} (Score: {a.score} / {currentExam?.maxScore})
+                          {a.rollNo} — {a.name} (Score: {a.score} / {currentExam?.maxScore})
                         </option>
                       ))}
                     </select>
@@ -1978,10 +1978,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                         </span>
                       </div>
                       <h3 className="font-headline font-black text-2xl text-slate-100">
-                        {currentExamStudent.name}â€™s Performance in {currentExam.title}
+                        {currentExamStudent.name}’s Performance in {currentExam.title}
                       </h3>
                       <p className="text-xs text-slate-400 font-mono mt-1">
-                        Time Taken: {currentExamStudent.timeTaken} Â· Time Leak Detected: <span className="text-amber-400 font-bold">{currentExamStudent.timeWastage}</span>
+                        Time Taken: {currentExamStudent.timeTaken} · Time Leak Detected: <span className="text-amber-400 font-bold">{currentExamStudent.timeWastage}</span>
                       </p>
                     </div>
 
@@ -2243,7 +2243,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             </div>
           )}
 
-          {/* â”€â”€ Sub-View B: Exam Benchmark Overview â”€â”€ */}
+          {/* ── Sub-View B: Exam Benchmark Overview ── */}
           {examViewMode === 'overview' && (
             <div className="space-y-8 animate-in fade-in duration-300">
               
