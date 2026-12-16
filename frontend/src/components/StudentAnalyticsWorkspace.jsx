@@ -716,6 +716,11 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
   // Selected question in individual exam matrix
   const [inspectedQuestion, setInspectedQuestion] = useState(null);
 
+  // Collapsible table toggles
+  const [showClassRoster, setShowClassRoster] = useState(true);
+  const [showExamAttendees, setShowExamAttendees] = useState(true);
+  const [showSubjectBreakdownTable, setShowSubjectBreakdownTable] = useState(true);
+
   // ── Live Database Analytics State ──
   const [liveStudents, setLiveStudents] = useState([]);
   const [liveExams, setLiveExams] = useState([]);
@@ -1060,16 +1065,30 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
               Ranked in descending order of Total Marks with subject-wise Correct, Incorrect, Unattempted, and Score.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleDownloadExcel}
-            className="px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shadow-sm active:scale-95"
-          >
-            <span className="material-symbols-outlined text-base">download</span>
-            <span>Export Excel (.xlsx)</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadExcel}
+              className="px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border border-emerald-500/40 text-xs font-bold flex items-center gap-2 cursor-pointer transition-all shadow-sm active:scale-95"
+            >
+              <span className="material-symbols-outlined text-base">download</span>
+              <span>Export Excel (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowSubjectBreakdownTable(prev => !prev)}
+              className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-bold flex items-center gap-1 cursor-pointer transition-all"
+              title={showSubjectBreakdownTable ? 'Collapse table' : 'Expand table'}
+            >
+              <span>{showSubjectBreakdownTable ? 'Collapse' : 'Expand'}</span>
+              <span className={`material-symbols-outlined text-base transition-transform duration-150 ${showSubjectBreakdownTable ? 'rotate-180' : ''}`}>
+                expand_more
+              </span>
+            </button>
+          </div>
         </div>
 
+        {showSubjectBreakdownTable && (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -1120,6 +1139,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             </tbody>
           </table>
         </div>
+        )}
       </div>
     );
   };
@@ -1713,18 +1733,32 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
 
               {/* Class Student Roster Table */}
               <div className="bg-[#060913]/60 border border-slate-900/60 rounded-2xl overflow-hidden shadow-xl">
-                <div className="p-6 border-b border-slate-900/60 flex justify-between items-center flex-wrap gap-4">
+                <div
+                  onClick={() => setShowClassRoster(prev => !prev)}
+                  className="p-6 border-b border-slate-900/60 flex justify-between items-center flex-wrap gap-4 cursor-pointer hover:bg-slate-900/20 transition-colors"
+                >
                   <div>
                     <h3 className="font-headline font-bold text-lg text-slate-100 flex items-center gap-2">
                       <span className="material-symbols-outlined text-primary">groups</span>
-                      {selectedClass} Student Performance Roster
+                      {selectedClass} Student Performance Roster ({classStudents.length})
                     </h3>
                     <p className="text-xs text-slate-400 mt-0.5">
                       Click any student row to immediately inspect their detailed individual diagnostics.
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setShowClassRoster(prev => !prev); }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-bold flex items-center gap-1 cursor-pointer transition-all"
+                  >
+                    <span>{showClassRoster ? 'Collapse' : 'Expand'}</span>
+                    <span className={`material-symbols-outlined text-base transition-transform duration-150 ${showClassRoster ? 'rotate-180' : ''}`}>
+                      expand_more
+                    </span>
+                  </button>
                 </div>
 
+                {showClassRoster && (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
@@ -1776,6 +1810,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     </tbody>
                   </table>
                 </div>
+                )}
               </div>
 
               {/* Subject-Wise Ranked Analysis Table */}
@@ -2307,7 +2342,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
 
               {/* Attendees List Table */}
               <div className="bg-[#060913]/60 border border-slate-900/60 rounded-2xl overflow-hidden shadow-xl">
-                <div className="p-6 border-b border-slate-900/60 flex justify-between items-center flex-wrap gap-4">
+                <div
+                  onClick={() => setShowExamAttendees(prev => !prev)}
+                  className="p-6 border-b border-slate-900/60 flex justify-between items-center flex-wrap gap-4 cursor-pointer hover:bg-slate-900/20 transition-colors"
+                >
                   <div>
                     <h3 className="font-headline font-bold text-lg text-slate-100 flex items-center gap-2">
                       <span className="material-symbols-outlined text-primary">format_list_numbered</span>
@@ -2317,8 +2355,19 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                       Click any attendee to immediately inspect their question-by-question matrix and timing analysis.
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); setShowExamAttendees(prev => !prev); }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-bold flex items-center gap-1 cursor-pointer transition-all"
+                  >
+                    <span>{showExamAttendees ? 'Collapse' : 'Expand'}</span>
+                    <span className={`material-symbols-outlined text-base transition-transform duration-150 ${showExamAttendees ? 'rotate-180' : ''}`}>
+                      expand_more
+                    </span>
+                  </button>
                 </div>
 
+                {showExamAttendees && (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse">
                     <thead>
@@ -2370,6 +2419,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                     </tbody>
                   </table>
                 </div>
+                )}
               </div>
 
               {/* Subject-Wise Ranked Analysis Table */}
