@@ -48,6 +48,39 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(!getInitialUser()); // Only "load" if we have no cached state
   const manualLogoutRef = useRef(false);
 
+  // Sync actor identity headers on all outgoing axios requests so backend audit logs attribute both admins and students
+  useEffect(() => {
+    const interceptorId = axios.interceptors.request.use((config) => {
+      if (user) {
+        config.headers = config.headers || {};
+        if (user.id) config.headers['x-actor-id'] = String(user.id);
+        if (user.email) config.headers['x-actor-email'] = String(user.email);
+        if (user.role) config.headers['x-actor-role'] = String(user.role);
+        const displayName = user.full_name || user.name || user.user_metadata?.full_name || '';
+        if (displayName) config.headers['x-actor-name'] = String(displayName);
+      }
+      return config;
+    });
+    return () => {
+      axios.interceptors.request.eject(interceptorId);
+    };
+  }, [user]);
+
+  const emitAuditEvent = (action, actorObj = user, extra = {}) => {
+    try {
+      const payload = {
+        action,
+        actorId: actorObj?.id || null,
+        actorEmail: actorObj?.email || null,
+        actorName: actorObj?.full_name || actorObj?.name || actorObj?.user_metadata?.full_name || null,
+        actorRole: actorObj?.role || 'student',
+        path: typeof window !== 'undefined' ? window.location.pathname : null,
+        details: extra
+      };
+      axios.post(`${API_URL}/api/audit/event`, payload).catch(() => {});
+    } catch {}
+  };
+
   useEffect(() => {
     // Fail-safe timer to guarantee loading is never indefinitely stuck
     const safetyTimer = setTimeout(() => {
@@ -270,6 +303,7 @@ export function AuthProvider({ children }) {
             const retry = await supabase.auth.signInWithPassword({ email: resolveRes.data.email, password });
             if (!retry.error && retry.data?.user) {
               const userProfile = await fetchProfile(retry.data.user);
+              emitAuditEvent('LOGIN', userProfile || retry.data.user, { method: 'password', identifier: cleanId });
               return { 
                 success: true, 
                 user: userProfile || retry.data.user,
@@ -286,6 +320,7 @@ export function AuthProvider({ children }) {
     let userProfile = null;
     if (data?.user) {
       userProfile = await fetchProfile(data.user);
+      emitAuditEvent('LOGIN', userProfile || data.user, { method: 'password', identifier: cleanId });
     }
     return { 
       success: true, 
@@ -322,6 +357,10 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     manualLogoutRef.current = true;
+    const exitingUser = user;
+    if (exitingUser) {
+      emitAuditEvent('LOGOUT', exitingUser, { trigger: 'manual' });
+    }
     // Optimistically clear local React auth state & sessionStorage/localStorage first 
     // to prevent network/CORS sign-out latency from blocking the UI.
     setUser(null);

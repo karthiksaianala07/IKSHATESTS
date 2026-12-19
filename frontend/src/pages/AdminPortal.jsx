@@ -105,9 +105,17 @@ export default function AdminPortal() {
   const [auditSubTab, setAuditSubTab] = useState('logs'); // 'logs' | 'drafts'
   const [auditLogs, setAuditLogs] = useState([]);
   const [auditLogsSource, setAuditLogsSource] = useState('');
+  const [auditLogsPersistent, setAuditLogsPersistent] = useState(true);
+  const [auditLogsWarning, setAuditLogsWarning] = useState('');
+  const [auditLogsTotal, setAuditLogsTotal] = useState(0);
+  const [auditLogsHasMore, setAuditLogsHasMore] = useState(false);
   const [loadingAuditLogs, setLoadingAuditLogs] = useState(false);
+  const [loadingMoreAuditLogs, setLoadingMoreAuditLogs] = useState(false);
   const [auditActionFilter, setAuditActionFilter] = useState('');
   const [auditEmailFilter, setAuditEmailFilter] = useState('');
+  const [auditRoleFilter, setAuditRoleFilter] = useState('all'); // 'all' | 'admin' | 'student' | 'system'
+  const [auditFromDate, setAuditFromDate] = useState('');
+  const [auditToDate, setAuditToDate] = useState('');
   const [testDrafts, setTestDrafts] = useState([]);
   const [testDraftsSource, setTestDraftsSource] = useState('');
   const [loadingTestDrafts, setLoadingTestDrafts] = useState(false);
@@ -330,19 +338,73 @@ export default function AdminPortal() {
     }
   }, [activeTab]);
 
-  const fetchAuditLogs = async (action = auditActionFilter, email = auditEmailFilter) => {
-    setLoadingAuditLogs(true);
+  const fetchAuditLogs = async (
+    action = auditActionFilter,
+    email = auditEmailFilter,
+    role = auditRoleFilter,
+    from = auditFromDate,
+    to = auditToDate,
+    offset = 0,
+    append = false
+  ) => {
+    if (append) setLoadingMoreAuditLogs(true);
+    else setLoadingAuditLogs(true);
     try {
       const res = await axios.get(`${API_URL}/api/admin/audit-logs`, {
-        params: { limit: 200, action: action || undefined, email: email || undefined }
+        params: {
+          limit: 50,
+          offset,
+          action: action || undefined,
+          email: email || undefined,
+          role: role && role !== 'all' ? role : undefined,
+          from: from || undefined,
+          to: to || undefined
+        }
       });
-      setAuditLogs(res.data?.logs || []);
+      const fetchedLogs = res.data?.logs || [];
+      setAuditLogs(prev => (append ? [...prev, ...fetchedLogs] : fetchedLogs));
       setAuditLogsSource(res.data?.source || '');
+      setAuditLogsPersistent(res.data?.persistent !== false);
+      setAuditLogsWarning(res.data?.warning || '');
+      setAuditLogsTotal(typeof res.data?.total === 'number' ? res.data.total : fetchedLogs.length);
+      setAuditLogsHasMore(Boolean(res.data?.hasMore));
     } catch (err) {
       console.error('Fetch audit logs error:', err);
     } finally {
       setLoadingAuditLogs(false);
+      setLoadingMoreAuditLogs(false);
     }
+  };
+
+  const exportAuditLogsCsv = () => {
+    if (!auditLogs.length) return;
+    const escapeCsv = (val) => {
+      const str = val === null || val === undefined ? '' : String(val);
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+    const headers = ['Timestamp', 'Actor Name', 'Actor Email', 'Role', 'Action', 'Method', 'Path', 'Status Code', 'IP Address', 'Details'];
+    const rows = auditLogs.map(log => [
+      log.created_at ? new Date(log.created_at).toISOString() : '',
+      log.actor_name || log.details?.actor_name || '',
+      log.actor_email || log.actor_id || '',
+      log.actor_role || 'user',
+      log.action || '',
+      log.method || '',
+      log.path || '',
+      log.status_code || '',
+      log.ip_address || '',
+      JSON.stringify(log.details || {})
+    ].map(escapeCsv).join(','));
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `ikshatests-audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const fetchTestDrafts = async (email = auditEmailFilter) => {
@@ -3063,14 +3125,37 @@ export default function AdminPortal() {
                         Audit Logs & Exam Drafts
                       </h2>
                       <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                        Track all platform mutations and inspect live/saved student exam drafts.
+                        Persistent history of admin & student activities, logins, mutations, and saved exam drafts.
                       </p>
                     </div>
                     <div className="flex items-center gap-2.5 flex-wrap">
                       {(auditSubTab === 'logs' ? auditLogsSource : testDraftsSource) && (
-                        <span className="px-3 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                          Source: <strong className="text-cyan-400">{auditSubTab === 'logs' ? auditLogsSource : testDraftsSource}</strong>
+                        <span className={`px-3 py-1.5 rounded-full border text-[10px] font-mono uppercase tracking-wider flex items-center gap-1.5 ${
+                          auditSubTab === 'logs'
+                            ? (auditLogsPersistent
+                              ? 'bg-emerald-950/50 border-emerald-700/50 text-emerald-300'
+                              : 'bg-amber-950/50 border-amber-700/50 text-amber-300')
+                            : 'bg-slate-900 border-slate-800 text-slate-400'
+                        }`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${
+                            auditSubTab === 'logs'
+                              ? (auditLogsPersistent ? 'bg-emerald-400' : 'bg-amber-400')
+                              : 'bg-cyan-400'
+                          }`} />
+                          {auditSubTab === 'logs'
+                            ? (auditLogsPersistent ? 'Persistent (Supabase)' : 'Temporary (Local File)')
+                            : `Source: ${testDraftsSource}`}
                         </span>
+                      )}
+                      {auditSubTab === 'logs' && auditLogs.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={exportAuditLogsCsv}
+                          className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-cyan-300 border border-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+                        >
+                          <span className="material-symbols-outlined text-base">download</span>
+                          Export CSV
+                        </button>
                       )}
                       <button
                         type="button"
@@ -3083,41 +3168,75 @@ export default function AdminPortal() {
                     </div>
                   </div>
 
+                  {/* Persistence Warning Banner when falling back to local disk */}
+                  {auditSubTab === 'logs' && !auditLogsPersistent && auditLogsWarning && (
+                    <div className="p-3.5 rounded-2xl bg-amber-950/40 border border-amber-700/50 flex items-start gap-3 text-amber-200 text-xs">
+                      <span className="material-symbols-outlined text-amber-400 text-lg shrink-0 mt-0.5">warning</span>
+                      <div>
+                        <p className="font-bold text-amber-300">Cloud persistence is not active yet</p>
+                        <p className="text-amber-200/80 mt-0.5">{auditLogsWarning} Run <code className="px-1.5 py-0.5 rounded bg-black/30 font-mono text-[11px]">supabase_audit_and_drafts.sql</code> once in Supabase SQL Editor; the server will auto-reconnect within 60 seconds.</p>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Sub-tabs & Filters */}
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#060913]/80 border border-slate-900/80 p-4 rounded-2xl">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setAuditSubTab('logs')}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                          auditSubTab === 'logs'
-                            ? 'bg-primary/20 text-primary border-primary/40'
-                            : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
-                        }`}
-                      >
-                        Activity Logs ({auditLogs.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setAuditSubTab('drafts')}
-                        className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                          auditSubTab === 'drafts'
-                            ? 'bg-primary/20 text-primary border-primary/40'
-                            : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
-                        }`}
-                      >
-                        Saved Exam Drafts ({testDrafts.length})
-                      </button>
+                  <div className="flex flex-col gap-4 bg-[#060913]/80 border border-slate-900/80 p-4 rounded-2xl">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAuditSubTab('logs')}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                            auditSubTab === 'logs'
+                              ? 'bg-primary/20 text-primary border-primary/40'
+                              : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          Activity Logs ({auditLogsTotal || auditLogs.length})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAuditSubTab('drafts')}
+                          className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+                            auditSubTab === 'drafts'
+                              ? 'bg-primary/20 text-primary border-primary/40'
+                              : 'bg-slate-950/60 text-slate-400 border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          Saved Exam Drafts ({testDrafts.length})
+                        </button>
+                      </div>
+                      {auditSubTab === 'logs' && auditLogsTotal > 0 && (
+                        <span className="text-[11px] font-mono text-slate-400">
+                          Showing {auditLogs.length} of {auditLogsTotal} logs
+                        </span>
+                      )}
                     </div>
 
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        fetchAuditLogs(auditActionFilter, auditEmailFilter);
+                        fetchAuditLogs(auditActionFilter, auditEmailFilter, auditRoleFilter, auditFromDate, auditToDate, 0, false);
                         fetchTestDrafts(auditEmailFilter);
                       }}
                       className="flex flex-wrap items-center gap-2"
                     >
+                      {auditSubTab === 'logs' && (
+                        <select
+                          value={auditRoleFilter}
+                          onChange={(e) => {
+                            const nextRole = e.target.value;
+                            setAuditRoleFilter(nextRole);
+                            fetchAuditLogs(auditActionFilter, auditEmailFilter, nextRole, auditFromDate, auditToDate, 0, false);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-primary cursor-pointer"
+                        >
+                          <option value="all">All Roles</option>
+                          <option value="admin">Admin Only</option>
+                          <option value="student">Student Only</option>
+                          <option value="system">System / Anonymous</option>
+                        </select>
+                      )}
                       <input
                         type="text"
                         placeholder="Filter by email..."
@@ -3126,13 +3245,29 @@ export default function AdminPortal() {
                         className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-primary w-44"
                       />
                       {auditSubTab === 'logs' && (
-                        <input
-                          type="text"
-                          placeholder="Filter by action/path..."
-                          value={auditActionFilter}
-                          onChange={(e) => setAuditActionFilter(e.target.value)}
-                          className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-primary w-48"
-                        />
+                        <>
+                          <input
+                            type="text"
+                            placeholder="Filter by action/path..."
+                            value={auditActionFilter}
+                            onChange={(e) => setAuditActionFilter(e.target.value)}
+                            className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-primary w-48"
+                          />
+                          <input
+                            type="date"
+                            aria-label="From date"
+                            value={auditFromDate}
+                            onChange={(e) => setAuditFromDate(e.target.value)}
+                            className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-primary"
+                          />
+                          <input
+                            type="date"
+                            aria-label="To date"
+                            value={auditToDate}
+                            onChange={(e) => setAuditToDate(e.target.value)}
+                            className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-200 focus:outline-none focus:border-primary"
+                          />
+                        </>
                       )}
                       <button
                         type="submit"
@@ -3140,13 +3275,16 @@ export default function AdminPortal() {
                       >
                         Apply
                       </button>
-                      {(auditActionFilter || auditEmailFilter) && (
+                      {(auditActionFilter || auditEmailFilter || auditRoleFilter !== 'all' || auditFromDate || auditToDate) && (
                         <button
                           type="button"
                           onClick={() => {
                             setAuditActionFilter('');
                             setAuditEmailFilter('');
-                            fetchAuditLogs('', '');
+                            setAuditRoleFilter('all');
+                            setAuditFromDate('');
+                            setAuditToDate('');
+                            fetchAuditLogs('', '', 'all', '', '', 0, false);
                             fetchTestDrafts('');
                           }}
                           className="px-3 py-2 rounded-xl bg-slate-900 text-slate-400 hover:text-white border border-slate-800 text-xs font-bold cursor-pointer"
@@ -3193,8 +3331,29 @@ export default function AdminPortal() {
                                         {log.created_at ? new Date(log.created_at).toLocaleString() : '—'}
                                       </td>
                                       <td className="py-3 px-4">
-                                        <div className="font-bold text-slate-200">{log.actor_email || log.actor_id || 'System / Anonymous'}</div>
-                                        <div className="text-[10px] font-mono uppercase text-slate-500">{log.actor_role || 'user'}{log.ip_address ? ` • ${log.ip_address}` : ''}</div>
+                                        {(() => {
+                                          const actorName = log.actor_name || log.details?.actor_name || '';
+                                          const roleVal = String(log.actor_role || 'student').toLowerCase();
+                                          const roleBadge = roleVal === 'admin'
+                                            ? 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+                                            : roleVal === 'system'
+                                              ? 'bg-slate-800 text-slate-400 border-slate-700'
+                                              : 'bg-cyan-500/10 text-cyan-300 border-cyan-500/30';
+                                          return (
+                                            <div className="space-y-0.5">
+                                              <div className="font-bold text-slate-200 flex items-center gap-2 flex-wrap">
+                                                <span>{actorName || log.actor_email || log.actor_id || 'System / Anonymous'}</span>
+                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono uppercase font-bold border ${roleBadge}`}>
+                                                  {roleVal === 'user' ? 'student' : roleVal}
+                                                </span>
+                                              </div>
+                                              <div className="text-[10px] font-mono text-slate-500">
+                                                {actorName && log.actor_email ? `${log.actor_email}` : ''}
+                                                {log.ip_address ? `${actorName && log.actor_email ? ' • ' : ''}${log.ip_address}` : ''}
+                                              </div>
+                                            </div>
+                                          );
+                                        })()}
                                       </td>
                                       <td className="py-3 px-4 font-mono text-[11px] text-cyan-300">
                                         {log.action}
@@ -3232,6 +3391,18 @@ export default function AdminPortal() {
                               })}
                             </tbody>
                           </table>
+                          {auditLogsHasMore && (
+                            <div className="p-4 border-t border-slate-900 flex justify-center bg-slate-950/40">
+                              <button
+                                type="button"
+                                disabled={loadingMoreAuditLogs}
+                                onClick={() => fetchAuditLogs(auditActionFilter, auditEmailFilter, auditRoleFilter, auditFromDate, auditToDate, auditLogs.length, true)}
+                                className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                              >
+                                {loadingMoreAuditLogs ? 'Loading older logs…' : `Load More (${auditLogsTotal - auditLogs.length} remaining)`}
+                              </button>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

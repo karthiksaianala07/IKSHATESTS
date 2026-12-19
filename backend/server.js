@@ -64,8 +64,25 @@ app.use(express.json({ limit: '50mb' }));
 // ============================================================================
 const auditLogsFilePath = path.join(__dirname, 'audit_logs.json');
 const testDraftsFilePath = path.join(__dirname, 'test_drafts.json');
-let auditTableAvailable = true;
+let auditTableRetryAfter = 0;
 let draftsTableAvailable = true;
+const AUDIT_TABLE_RETRY_MS = 60 * 1000;
+
+const ALLOWED_AUDIT_EVENTS = new Set([
+  'LOGIN',
+  'LOGOUT',
+  'SESSION_RESUMED',
+  'TEST_STARTED',
+  'EXPORT_ANALYTICS_EXCEL',
+  'VIEW_TEST_PAPER_PDF',
+  'ADMIN_TAB_VIEW',
+  'REORDER_QUESTIONS',
+  'DRAFT_INSPECTED'
+]);
+
+function isAuditTableReady() {
+  return Date.now() >= auditTableRetryAfter;
+}
 
 function readJsonFileSafe(filePath, fallback) {
   try {
@@ -109,6 +126,7 @@ function sanitizeAuditDetails(obj) {
 async function recordAuditLog({
   actorId = null,
   actorEmail = null,
+  actorName = null,
   actorRole = null,
   action,
   method = null,
@@ -119,34 +137,44 @@ async function recordAuditLog({
   details = {},
   ip = null
 }) {
+  const normalizedRole = actorRole
+    ? String(actorRole).toLowerCase()
+    : (actorEmail || actorId ? 'student' : 'system');
+
+  const mergedDetails = actorName && !(details && details.actor_name)
+    ? { ...(details || {}), actor_name: String(actorName) }
+    : (details || {});
+
   const entry = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     created_at: new Date().toISOString(),
-    actor_id: actorId || null,
-    actor_email: actorEmail || null,
-    actor_role: actorRole || null,
+    actor_id: actorId ? String(actorId) : null,
+    actor_email: actorEmail ? String(actorEmail).toLowerCase() : null,
+    actor_name: actorName ? String(actorName) : null,
+    actor_role: normalizedRole,
     action: action || 'ACTIVITY',
     method,
     path: reqPath,
     status_code: statusCode,
     entity_type: entityType,
     entity_id: entityId ? String(entityId) : null,
-    details: details || {},
+    details: mergedDetails,
     ip_address: ip || null
   };
 
-  // Always write to rolling local audit log file (max 2000 entries)
+  // Always write to rolling local audit log file as backup (max 5000 entries)
   const existing = readJsonFileSafe(auditLogsFilePath, []);
   const list = Array.isArray(existing) ? existing : [];
   list.unshift(entry);
-  if (list.length > 2000) list.length = 2000;
+  if (list.length > 5000) list.length = 5000;
   writeJsonFileSafe(auditLogsFilePath, list);
 
-  if (auditTableAvailable) {
+  if (isAuditTableReady()) {
     try {
-      const { error } = await supabaseAdmin.from('audit_logs').insert({
+      const insertPayload = {
         actor_id: entry.actor_id,
         actor_email: entry.actor_email,
+        actor_name: entry.actor_name,
         actor_role: entry.actor_role,
         action: entry.action,
         method: entry.method,
@@ -156,13 +184,27 @@ async function recordAuditLog({
         entity_id: entry.entity_id,
         details: entry.details,
         ip_address: entry.ip_address
-      });
+      };
+      let { error } = await supabaseAdmin.from('audit_logs').insert(insertPayload);
+
+      // Graceful compatibility if older audit_logs table doesn't have actor_name yet
+      if (error && error.message && error.message.includes('actor_name')) {
+        const { actor_name, ...legacyPayload } = insertPayload;
+        const retry = await supabaseAdmin.from('audit_logs').insert(legacyPayload);
+        error = retry.error;
+      }
+
       if (error) {
         if (error.code === '42P01' || error.code === 'PGRST205' || (error.message && error.message.includes('audit_logs'))) {
-          auditTableAvailable = false;
+          auditTableRetryAfter = Date.now() + AUDIT_TABLE_RETRY_MS;
+          console.warn('[AUDIT_LOG_FALLBACK] Supabase audit_logs unavailable; retrying in 60s:', error.message);
+        } else {
+          console.error('[AUDIT_LOG_INSERT_ERROR]', error.message);
         }
       }
-    } catch (e) { }
+    } catch (e) {
+      auditTableRetryAfter = Date.now() + AUDIT_TABLE_RETRY_MS;
+    }
   }
 }
 
@@ -223,24 +265,33 @@ async function getTestDraft({ testId, userId = null, email = null }) {
   return draftsMap[draftKey] || null;
 }
 
-// Global Audit Middleware for all mutating /api requests (excluding high-frequency /draft saves)
+// Global Audit Middleware for all mutating /api requests (excluding high-frequency /draft saves & explicit /audit/event)
 app.use('/api', (req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
     return next();
   }
-  if (req.path.endsWith('/draft')) {
+  if (req.path.endsWith('/draft') || req.path === '/audit/event') {
     return next();
   }
   res.on('finish', () => {
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    const actorEmail = req.headers['x-actor-email'] || body.email || body.adminEmail || null;
-    const actorId = req.headers['x-actor-id'] || body.userId || body.adminId || null;
+    const headerEmail = req.headers['x-actor-email'] ? String(req.headers['x-actor-email']).trim() : null;
+    const headerId = req.headers['x-actor-id'] ? String(req.headers['x-actor-id']).trim() : null;
+    const headerRole = req.headers['x-actor-role'] ? String(req.headers['x-actor-role']).trim().toLowerCase() : null;
+    const headerName = req.headers['x-actor-name'] ? String(req.headers['x-actor-name']).trim() : null;
+
+    const actorEmail = headerEmail || body.email || body.adminEmail || null;
+    const actorId = headerId || body.userId || body.adminId || null;
+    const actorName = headerName || body.actorName || body.full_name || body.name || null;
     const isAdminRoute = req.originalUrl.startsWith('/api/admin');
+    const resolvedRole = headerRole || (isAdminRoute ? 'admin' : (actorEmail || actorId ? 'student' : 'system'));
     const action = `${req.method} ${req.originalUrl.split('?')[0]}`;
+
     recordAuditLog({
       actorId,
       actorEmail,
-      actorRole: isAdminRoute ? 'admin' : 'user',
+      actorName,
+      actorRole: resolvedRole,
       action,
       method: req.method,
       reqPath: req.originalUrl,
@@ -608,36 +659,139 @@ app.get('/api/tests/:id/draft', async (req, res) => {
   }
 });
 
-// 6.3 Admin endpoints to inspect site-wide audit logs & saved exam drafts
+// 6.2b Explicit lifecycle audit event endpoint (LOGIN, LOGOUT, PDF view, Excel export, etc.)
+app.post('/api/audit/event', async (req, res) => {
+  try {
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const eventAction = String(body.action || '').trim().toUpperCase();
+    if (!ALLOWED_AUDIT_EVENTS.has(eventAction)) {
+      return res.status(400).json({ error: `Unsupported audit event: ${eventAction || 'empty'}` });
+    }
+
+    const actorId = req.headers['x-actor-id'] || body.actorId || null;
+    const actorEmail = req.headers['x-actor-email'] || body.actorEmail || null;
+    const actorName = req.headers['x-actor-name'] || body.actorName || null;
+    const rawRole = req.headers['x-actor-role'] || body.actorRole || (actorEmail || actorId ? 'student' : 'system');
+    const actorRole = String(rawRole).trim().toLowerCase();
+
+    await recordAuditLog({
+      actorId,
+      actorEmail,
+      actorName,
+      actorRole,
+      action: eventAction,
+      method: 'EVENT',
+      reqPath: body.path || req.originalUrl,
+      statusCode: 200,
+      entityType: body.entityType || (actorRole === 'admin' ? 'admin_event' : 'user_event'),
+      entityId: body.entityId || null,
+      details: sanitizeAuditDetails(body.details || {}),
+      ip: req.ip || req.headers['x-forwarded-for'] || null
+    });
+
+    res.json({ success: true });
+  } catch (err) {
+    console.error('[AUDIT_EVENT_ERROR]', err.message);
+    res.status(500).json({ error: 'Failed to record audit event' });
+  }
+});
+
+// 6.3 Admin endpoints to inspect persistent site-wide audit logs & saved exam drafts
 app.get('/api/admin/audit-logs', async (req, res) => {
   try {
-    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit || '100', 10) || 100));
-    const { action, email } = req.query;
+    const limit = Math.min(500, Math.max(1, parseInt(req.query.limit || '50', 10) || 50));
+    const offset = Math.max(0, parseInt(req.query.offset || '0', 10) || 0);
+    const { action, email, role, from, to } = req.query;
+    const normalizedRole = role ? String(role).trim().toLowerCase() : '';
+    const emailQuery = email ? String(email).trim().toLowerCase() : '';
+    const actionQuery = action ? String(action).trim().toLowerCase() : '';
+    const fromIso = from ? new Date(String(from)).toISOString() : null;
+    const toDate = to ? new Date(String(to)) : null;
+    if (toDate && !Number.isNaN(toDate.getTime()) && String(to).length <= 10) {
+      toDate.setUTCHours(23, 59, 59, 999);
+    }
+    const toIso = toDate && !Number.isNaN(toDate.getTime()) ? toDate.toISOString() : null;
 
-    if (auditTableAvailable) {
+    if (isAuditTableReady()) {
       try {
         let query = supabaseAdmin
           .from('audit_logs')
-          .select('*')
+          .select('*', { count: 'exact' })
           .order('created_at', { ascending: false })
-          .limit(limit);
-        if (action) query = query.ilike('action', `%${action}%`);
-        if (email) query = query.ilike('actor_email', `%${email}%`);
-        const { data, error } = await query;
+          .range(offset, offset + limit - 1);
+
+        if (actionQuery) query = query.or(`action.ilike.%${actionQuery}%,path.ilike.%${actionQuery}%`);
+        if (emailQuery) query = query.ilike('actor_email', `%${emailQuery}%`);
+        if (normalizedRole && normalizedRole !== 'all') {
+          if (normalizedRole === 'student') {
+            query = query.in('actor_role', ['student', 'user']);
+          } else {
+            query = query.eq('actor_role', normalizedRole);
+          }
+        }
+        if (fromIso) query = query.gte('created_at', fromIso);
+        if (toIso) query = query.lte('created_at', toIso);
+
+        const { data, error, count } = await query;
         if (!error && Array.isArray(data)) {
-          return res.json({ source: 'supabase', logs: data });
+          const total = typeof count === 'number' ? count : data.length;
+          return res.json({
+            source: 'supabase',
+            persistent: true,
+            warning: null,
+            total,
+            hasMore: offset + data.length < total,
+            logs: data
+          });
         }
-        if (error && (error.code === '42P01' || error.code === 'PGRST205')) {
-          auditTableAvailable = false;
+        if (error && (error.code === '42P01' || error.code === 'PGRST205' || (error.message && error.message.includes('audit_logs')))) {
+          auditTableRetryAfter = Date.now() + AUDIT_TABLE_RETRY_MS;
         }
-      } catch (e) { }
+      } catch (e) {
+        auditTableRetryAfter = Date.now() + AUDIT_TABLE_RETRY_MS;
+      }
     }
 
     let logs = readJsonFileSafe(auditLogsFilePath, []);
     if (!Array.isArray(logs)) logs = [];
-    if (action) logs = logs.filter(l => (l.action || '').toLowerCase().includes(String(action).toLowerCase()));
-    if (email) logs = logs.filter(l => (l.actor_email || '').toLowerCase().includes(String(email).toLowerCase()));
-    res.json({ source: 'local_file', logs: logs.slice(0, limit) });
+    if (actionQuery) {
+      logs = logs.filter(l =>
+        (l.action || '').toLowerCase().includes(actionQuery) ||
+        (l.path || '').toLowerCase().includes(actionQuery)
+      );
+    }
+    if (emailQuery) {
+      logs = logs.filter(l =>
+        (l.actor_email || '').toLowerCase().includes(emailQuery) ||
+        (l.actor_name || '').toLowerCase().includes(emailQuery)
+      );
+    }
+    if (normalizedRole && normalizedRole !== 'all') {
+      logs = logs.filter(l => {
+        const r = (l.actor_role || 'user').toLowerCase();
+        if (normalizedRole === 'student') return r === 'student' || r === 'user';
+        return r === normalizedRole;
+      });
+    }
+    if (fromIso) {
+      const fromMs = Date.parse(fromIso);
+      logs = logs.filter(l => l.created_at && Date.parse(l.created_at) >= fromMs);
+    }
+    if (toIso) {
+      const toMs = Date.parse(toIso);
+      logs = logs.filter(l => l.created_at && Date.parse(l.created_at) <= toMs);
+    }
+
+    const total = logs.length;
+    const pageLogs = logs.slice(offset, offset + limit);
+    res.json({
+      source: 'local_file',
+      persistent: false,
+      warning: 'Supabase public.audit_logs table is not available. Logs are temporarily saved to local disk and may be cleared on server restarts.',
+      total,
+      hasMore: offset + pageLogs.length < total,
+      logs: pageLogs
+    });
   } catch (err) {
     console.error('[GET_AUDIT_LOGS_ERROR]', err.message);
     res.status(500).json({ error: 'Failed to fetch audit logs' });
