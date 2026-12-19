@@ -245,7 +245,7 @@ function StudentSubjectMarksLineGraph({ student }) {
 
   return (
     <div className="bg-[#060913]/70 border border-slate-900/80 p-6 md:p-8 rounded-3xl shadow-2xl space-y-6 relative overflow-hidden">
-      
+
       {/* Background subtle radial ambient glow */}
       <div className="absolute -top-24 -right-24 w-96 h-96 bg-cyan-500/5 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-24 -left-24 w-96 h-96 bg-purple-500/5 rounded-full blur-3xl pointer-events-none" />
@@ -284,33 +284,30 @@ function StudentSubjectMarksLineGraph({ student }) {
             <button
               type="button"
               onClick={() => setTimeRange('7')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                timeRange === '7'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${timeRange === '7'
                   ? 'bg-primary text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+                }`}
             >
               1 Week
             </button>
             <button
               type="button"
               onClick={() => setTimeRange('30')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                timeRange === '30'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${timeRange === '30'
                   ? 'bg-primary text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+                }`}
             >
               1 Month
             </button>
             <button
               type="button"
               onClick={() => setTimeRange('60')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                timeRange === '60'
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${timeRange === '60'
                   ? 'bg-primary text-white shadow-sm'
                   : 'text-slate-400 hover:text-slate-200'
-              }`}
+                }`}
             >
               2 Months
             </button>
@@ -333,11 +330,10 @@ function StudentSubjectMarksLineGraph({ student }) {
                 key={subj}
                 type="button"
                 onClick={() => toggleSubject(subj)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-2 cursor-pointer ${
-                  isHidden
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border flex items-center gap-2 cursor-pointer ${isHidden
                     ? 'bg-slate-950/40 border-slate-900 text-slate-600 line-through opacity-60'
                     : 'bg-slate-950 border-slate-800 text-slate-200 hover:border-slate-700 shadow-sm'
-                }`}
+                  }`}
                 title={isHidden ? `Click to show ${subj}` : `Click to hide ${subj}`}
               >
                 <span
@@ -601,11 +597,10 @@ function StudentSubjectMarksLineGraph({ student }) {
                   <span className="text-xs font-mono text-slate-400">
                     {activeExam.date}
                   </span>
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
-                    activeExam.cutoffCleared
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold border ${activeExam.cutoffCleared
                       ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800/40'
                       : 'bg-rose-950/60 text-rose-400 border-rose-800/40'
-                  }`}>
+                    }`}>
                     {activeExam.status}
                   </span>
                 </div>
@@ -622,11 +617,10 @@ function StudentSubjectMarksLineGraph({ student }) {
                   return (
                     <div
                       key={s.subject}
-                      className={`px-3 py-1.5 rounded-xl border flex items-center gap-2 ${
-                        isHidden
+                      className={`px-3 py-1.5 rounded-xl border flex items-center gap-2 ${isHidden
                           ? 'opacity-40 bg-slate-900 border-slate-800'
                           : `${theme.badgeBg} border-slate-800/80`
-                      }`}
+                        }`}
                     >
                       <span className="w-2 h-2 rounded-full" style={{ backgroundColor: theme.stroke }} />
                       <span className="text-xs font-bold text-slate-200">{s.subject}:</span>
@@ -931,33 +925,33 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
 
     const mapped = history.length > 0
       ? history.map((t, idx) => {
-          const subjObj = {};
-          subjects.forEach(subName => {
-            const found = (t.subjectScores || []).find(sc => sc.subject === subName);
-            subjObj[subName] = {
-              correct: found?.correct ?? 0,
-              wrong: found?.wrong ?? 0,
-              skipped: found?.skipped ?? 0,
-              score: found?.score ?? 0
-            };
-          });
-          return {
-            id: t.id || idx,
-            name: stu?.name || 'Student',
-            rollNo: stu?.rollNo || '',
-            label: t.title || `Test ${idx + 1}`,
-            subjects: subjObj,
-            totalMarks: typeof t.score === 'number' ? t.score : 0
+        const subjObj = {};
+        subjects.forEach(subName => {
+          const found = (t.subjectScores || []).find(sc => sc.subject === subName);
+          subjObj[subName] = {
+            correct: found?.correct ?? 0,
+            wrong: found?.wrong ?? 0,
+            skipped: found?.skipped ?? 0,
+            score: found?.score ?? 0
           };
-        })
+        });
+        return {
+          id: t.id || idx,
+          name: stu?.name || 'Student',
+          rollNo: stu?.rollNo || '',
+          label: t.title || `Test ${idx + 1}`,
+          subjects: subjObj,
+          totalMarks: typeof t.score === 'number' ? t.score : 0
+        };
+      })
       : (stu ? [{
-          id: stu.id,
-          name: stu.name,
-          rollNo: stu.rollNo,
-          label: 'No Attempts Yet',
-          subjects: Object.fromEntries(subjects.map(subName => [subName, { correct: 0, wrong: 0, skipped: 0, score: 0 }])),
-          totalMarks: 0
-        }] : []);
+        id: stu.id,
+        name: stu.name,
+        rollNo: stu.rollNo,
+        label: 'No Attempts Yet',
+        subjects: Object.fromEntries(subjects.map(subName => [subName, { correct: 0, wrong: 0, skipped: 0, score: 0 }])),
+        totalMarks: 0
+      }] : []);
 
     mapped.sort((a, b) => b.totalMarks - a.totalMarks);
     const rows = mapped.map((r, idx) => ({ ...r, rank: idx + 1 }));
@@ -1089,56 +1083,56 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
         </div>
 
         {showSubjectBreakdownTable && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-900/80 bg-slate-950/60 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Rank</th>
-                <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Student Name</th>
-                {showTestColumn && <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Exam / Test</th>}
-                {subjects.map((subName) => (
-                  <th key={subName} colSpan={4} className="p-2.5 text-center border-r border-slate-900/70 text-cyan-300 font-black">
-                    {subName}
-                  </th>
-                ))}
-                <th rowSpan={2} className="p-3.5 text-right text-slate-200 font-black">Total Marks</th>
-              </tr>
-              <tr className="border-b border-slate-900/80 bg-slate-950/40 text-[10px] font-mono uppercase tracking-wider">
-                {subjects.map((subName) => (
-                  <React.Fragment key={subName}>
-                    <th className="py-2 px-2.5 text-center text-emerald-400">Correct</th>
-                    <th className="py-2 px-2.5 text-center text-rose-400">Incorrect</th>
-                    <th className="py-2 px-2.5 text-center text-slate-400">Unattempted</th>
-                    <th className="py-2 px-2.5 text-center text-cyan-300 border-r border-slate-900/70">Score</th>
-                  </React.Fragment>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-900/60 text-xs text-slate-300">
-              {rows.map((r) => (
-                <tr key={r.id || r.rank} className="hover:bg-slate-900/40 transition-colors">
-                  <td className="p-3.5 font-headline font-black text-cyan-400 border-r border-slate-900/50">#{r.rank}</td>
-                  <td className="p-3.5 font-bold text-slate-100 whitespace-nowrap border-r border-slate-900/50">{r.name}</td>
-                  {showTestColumn && (
-                    <td className="p-3.5 text-slate-300 whitespace-nowrap border-r border-slate-900/50">{r.label || '—'}</td>
-                  )}
-                  {subjects.map((subName) => {
-                    const sub = r.subjects[subName] || { correct: 0, wrong: 0, skipped: 0, score: 0 };
-                    return (
-                      <React.Fragment key={subName}>
-                        <td className="py-3 px-2.5 text-center font-mono text-emerald-400 font-bold">{sub.correct}</td>
-                        <td className="py-3 px-2.5 text-center font-mono text-rose-400 font-bold">{sub.wrong}</td>
-                        <td className="py-3 px-2.5 text-center font-mono text-slate-400">{sub.skipped}</td>
-                        <td className="py-3 px-2.5 text-center font-mono text-cyan-300 font-black border-r border-slate-900/50">{sub.score}</td>
-                      </React.Fragment>
-                    );
-                  })}
-                  <td className="p-3.5 text-right font-mono font-black text-white text-sm">{r.totalMarks}</td>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-900/80 bg-slate-950/60 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                  <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Rank</th>
+                  <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Student Name</th>
+                  {showTestColumn && <th rowSpan={2} className="p-3.5 border-r border-slate-900/70">Exam / Test</th>}
+                  {subjects.map((subName) => (
+                    <th key={subName} colSpan={4} className="p-2.5 text-center border-r border-slate-900/70 text-cyan-300 font-black">
+                      {subName}
+                    </th>
+                  ))}
+                  <th rowSpan={2} className="p-3.5 text-right text-slate-200 font-black">Total Marks</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                <tr className="border-b border-slate-900/80 bg-slate-950/40 text-[10px] font-mono uppercase tracking-wider">
+                  {subjects.map((subName) => (
+                    <React.Fragment key={subName}>
+                      <th className="py-2 px-2.5 text-center text-emerald-400">Correct</th>
+                      <th className="py-2 px-2.5 text-center text-rose-400">Incorrect</th>
+                      <th className="py-2 px-2.5 text-center text-slate-400">Unattempted</th>
+                      <th className="py-2 px-2.5 text-center text-cyan-300 border-r border-slate-900/70">Score</th>
+                    </React.Fragment>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-900/60 text-xs text-slate-300">
+                {rows.map((r) => (
+                  <tr key={r.id || r.rank} className="hover:bg-slate-900/40 transition-colors">
+                    <td className="p-3.5 font-headline font-black text-cyan-400 border-r border-slate-900/50">#{r.rank}</td>
+                    <td className="p-3.5 font-bold text-slate-100 whitespace-nowrap border-r border-slate-900/50">{r.name}</td>
+                    {showTestColumn && (
+                      <td className="p-3.5 text-slate-300 whitespace-nowrap border-r border-slate-900/50">{r.label || '—'}</td>
+                    )}
+                    {subjects.map((subName) => {
+                      const sub = r.subjects[subName] || { correct: 0, wrong: 0, skipped: 0, score: 0 };
+                      return (
+                        <React.Fragment key={subName}>
+                          <td className="py-3 px-2.5 text-center font-mono text-emerald-400 font-bold">{sub.correct}</td>
+                          <td className="py-3 px-2.5 text-center font-mono text-rose-400 font-bold">{sub.wrong}</td>
+                          <td className="py-3 px-2.5 text-center font-mono text-slate-400">{sub.skipped}</td>
+                          <td className="py-3 px-2.5 text-center font-mono text-cyan-300 font-black border-r border-slate-900/50">{sub.score}</td>
+                        </React.Fragment>
+                      );
+                    })}
+                    <td className="p-3.5 text-right font-mono font-black text-white text-sm">{r.totalMarks}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     );
@@ -1146,7 +1140,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
-      
+
       {/* ── 1. Top Bar & Primary Category Selector ── */}
       <div className="bg-[#060913]/60 border border-slate-900/60 p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
         <div>
@@ -1199,11 +1193,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
           <button
             type="button"
             onClick={() => setPrimaryCategory('class')}
-            className={`px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
-              primaryCategory === 'class'
+            className={`px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${primaryCategory === 'class'
                 ? 'bg-primary text-white shadow-lg shadow-primary/25 scale-102'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
-            }`}
+              }`}
           >
             <span className="material-symbols-outlined text-base">school</span>
             <span>Class Analytics</span>
@@ -1212,11 +1205,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
           <button
             type="button"
             onClick={() => setPrimaryCategory('exam')}
-            className={`px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${
-              primaryCategory === 'exam'
+            className={`px-5 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-2 cursor-pointer ${primaryCategory === 'exam'
                 ? 'bg-primary text-white shadow-lg shadow-primary/25 scale-102'
                 : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
-            }`}
+              }`}
           >
             <span className="material-symbols-outlined text-base">assignment</span>
             <span>Exam Analytics</span>
@@ -1229,7 +1221,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
       {/* ───────────────────────────────────────────────────────────────── */}
       {primaryCategory === 'class' && (
         <div className="space-y-8 animate-in fade-in duration-300">
-          
+
           {/* Class & Batch Filters & Mode Switcher Bar */}
           <div className="bg-[#060913]/60 border border-slate-900/60 p-5 rounded-2xl flex flex-col gap-4">
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
@@ -1246,11 +1238,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                       setSelectedBatch('All Batches');
                       setClassStudentSearch('');
                     }}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                      selectedClass === cls
+                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${selectedClass === cls
                         ? 'bg-cyan-950/40 border-cyan-700/50 text-cyan-300 shadow-sm'
                         : 'bg-slate-950/60 border-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-800'
-                    }`}
+                      }`}
                   >
                     {cls}
                   </button>
@@ -1261,22 +1252,20 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
               <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 self-end lg:self-auto">
                 <button
                   onClick={() => setClassViewMode('individual')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    classViewMode === 'individual'
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${classViewMode === 'individual'
                       ? 'bg-slate-800 text-white shadow-sm'
                       : 'text-slate-400 hover:text-slate-200'
-                  }`}
+                    }`}
                 >
                   <span className="material-symbols-outlined text-sm">person</span>
                   Individual Student Analysis
                 </button>
                 <button
                   onClick={() => setClassViewMode('cohort')}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    classViewMode === 'cohort'
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${classViewMode === 'cohort'
                       ? 'bg-slate-800 text-white shadow-sm'
                       : 'text-slate-400 hover:text-slate-200'
-                  }`}
+                    }`}
                 >
                   <span className="material-symbols-outlined text-sm">groups</span>
                   Entire Class Overview
@@ -1298,11 +1287,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                       setSelectedBatch(batch);
                       setClassStudentSearch('');
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
-                      selectedBatch === batch
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${selectedBatch === batch
                         ? 'bg-emerald-950/40 border-emerald-700/50 text-emerald-300 shadow-sm'
                         : 'bg-slate-950/60 border-slate-900 text-slate-400 hover:text-slate-200 hover:border-slate-800'
-                    }`}
+                      }`}
                   >
                     {batch}
                   </button>
@@ -1314,7 +1302,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
           {/* ── Sub-View A: Individual Student Analysis in Class ── */}
           {classViewMode === 'individual' && (
             <div className="space-y-8 animate-in fade-in duration-300">
-              
+
               {/* Dual-Lookup Student Selector (Name or Roll No) */}
               <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-4">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -1432,7 +1420,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
               {/* Individual Student Performance Blueprint */}
               {currentClassStudent && (
                 <div className="space-y-8 animate-in fade-in duration-300">
-                  
+
                   {/* Student Identity Card */}
                   <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-[#060913] border border-slate-800/80 p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                     <div className="flex items-center gap-4">
@@ -1676,11 +1664,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                               </td>
                               <td className="p-4 font-mono">{t.accuracy}</td>
                               <td className="p-4">
-                                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
-                                  t.cutoffCleared
+                                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${t.cutoffCleared
                                     ? 'bg-emerald-950/60 text-emerald-400 border-emerald-800/40'
                                     : 'bg-rose-950/60 text-rose-400 border-rose-800/40'
-                                }`}>
+                                  }`}>
                                   {t.status}
                                 </span>
                               </td>
@@ -1759,57 +1746,57 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                 </div>
 
                 {showClassRoster && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-900/80 bg-slate-950/40 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                        <th className="p-4">Rank</th>
-                        <th className="p-4">Roll No</th>
-                        <th className="p-4">Student Name</th>
-                        <th className="p-4">Batch</th>
-                        <th className="p-4">Stream</th>
-                        <th className="p-4">Tests Attempted</th>
-                        <th className="p-4">Average Score</th>
-                        <th className="p-4">Accuracy</th>
-                        <th className="p-4">Status</th>
-                        <th className="p-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-900/60 text-xs text-slate-300">
-                      {classStudents.map((s, idx) => (
-                        <tr
-                          key={s.id}
-                          onClick={() => {
-                            setSelectedStudentId(s.id);
-                            setClassViewMode('individual');
-                          }}
-                          className="hover:bg-slate-900/40 transition-colors cursor-pointer group"
-                        >
-                          <td className="p-4 font-headline font-black text-cyan-400">#{s.classRank}</td>
-                          <td className="p-4 font-mono font-bold text-slate-400">{s.rollNo}</td>
-                          <td className="p-4 font-bold text-slate-100 group-hover:text-primary transition-colors">
-                            {s.name}
-                          </td>
-                          <td className="p-4 font-mono text-[11px] text-emerald-400">{s.batchName || 'General'}</td>
-                          <td className="p-4 font-mono text-[11px] text-slate-400">{s.stream}</td>
-                          <td className="p-4 font-mono">{s.testsAttempted}</td>
-                          <td className="p-4 font-mono font-bold text-slate-200">{s.avgScore} / {s.maxScore}</td>
-                          <td className="p-4 font-mono font-bold text-emerald-400">{s.accuracy}%</td>
-                          <td className="p-4">
-                            <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] font-bold">
-                              {s.status}
-                            </span>
-                          </td>
-                          <td className="p-4 text-right">
-                            <button className="px-3 py-1 bg-primary/20 hover:bg-primary text-cyan-300 hover:text-white rounded-lg text-xs font-bold transition-colors cursor-pointer border border-primary/30">
-                              Inspect Analysis
-                            </button>
-                          </td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-900/80 bg-slate-950/40 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                          <th className="p-4">Rank</th>
+                          <th className="p-4">Roll No</th>
+                          <th className="p-4">Student Name</th>
+                          <th className="p-4">Batch</th>
+                          <th className="p-4">Stream</th>
+                          <th className="p-4">Tests Attempted</th>
+                          <th className="p-4">Average Score</th>
+                          <th className="p-4">Accuracy</th>
+                          <th className="p-4">Status</th>
+                          <th className="p-4 text-right">Actions</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-900/60 text-xs text-slate-300">
+                        {classStudents.map((s, idx) => (
+                          <tr
+                            key={s.id}
+                            onClick={() => {
+                              setSelectedStudentId(s.id);
+                              setClassViewMode('individual');
+                            }}
+                            className="hover:bg-slate-900/40 transition-colors cursor-pointer group"
+                          >
+                            <td className="p-4 font-headline font-black text-cyan-400">#{s.classRank}</td>
+                            <td className="p-4 font-mono font-bold text-slate-400">{s.rollNo}</td>
+                            <td className="p-4 font-bold text-slate-100 group-hover:text-primary transition-colors">
+                              {s.name}
+                            </td>
+                            <td className="p-4 font-mono text-[11px] text-emerald-400">{s.batchName || 'General'}</td>
+                            <td className="p-4 font-mono text-[11px] text-slate-400">{s.stream}</td>
+                            <td className="p-4 font-mono">{s.testsAttempted}</td>
+                            <td className="p-4 font-mono font-bold text-slate-200">{s.avgScore} / {s.maxScore}</td>
+                            <td className="p-4 font-mono font-bold text-emerald-400">{s.accuracy}%</td>
+                            <td className="p-4">
+                              <span className="px-2 py-0.5 rounded bg-slate-900 border border-slate-800 text-[10px] font-bold">
+                                {s.status}
+                              </span>
+                            </td>
+                            <td className="p-4 text-right">
+                              <button className="px-3 py-1 bg-primary/20 hover:bg-primary text-cyan-300 hover:text-white rounded-lg text-xs font-bold transition-colors cursor-pointer border border-primary/30">
+                                Inspect Analysis
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
 
@@ -1825,7 +1812,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
       {/* ───────────────────────────────────────────────────────────────── */}
       {primaryCategory === 'exam' && (
         <div className="space-y-8 animate-in fade-in duration-300">
-          
+
           {/* Exam Selector Bar */}
           <div className="bg-[#060913]/60 border border-slate-900/60 p-5 rounded-2xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
             <div className="flex items-center gap-3 flex-wrap flex-1">
@@ -1864,22 +1851,20 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
             <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 self-end lg:self-auto">
               <button
                 onClick={() => setExamViewMode('individual')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  examViewMode === 'individual'
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${examViewMode === 'individual'
                     ? 'bg-slate-800 text-white shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
               >
                 <span className="material-symbols-outlined text-sm">person</span>
                 Individual Student Exam Analysis
               </button>
               <button
                 onClick={() => setExamViewMode('overview')}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  examViewMode === 'overview'
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${examViewMode === 'overview'
                     ? 'bg-slate-800 text-white shadow-sm'
                     : 'text-slate-400 hover:text-slate-200'
-                }`}
+                  }`}
               >
                 <span className="material-symbols-outlined text-sm">analytics</span>
                 Exam Benchmark Overview
@@ -1890,7 +1875,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
           {/* ── Sub-View A: Individual Student Performance in this Exam ── */}
           {examViewMode === 'individual' && (
             <div className="space-y-8 animate-in fade-in duration-300">
-              
+
               {/* Dual-Lookup Student Selector (by Name or Roll No) for this Exam */}
               <div className="bg-[#060913]/60 border border-slate-900/60 p-6 rounded-2xl space-y-4">
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -1997,7 +1982,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
               {/* Individual Student Exam Diagnostics */}
               {currentExamStudent ? (
                 <div className="space-y-8 animate-in fade-in duration-300">
-                  
+
                   {/* Performance Summary Header Card */}
                   <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-[#060913] border border-slate-800/80 p-6 md:p-8 rounded-3xl shadow-xl flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
                     <div>
@@ -2120,10 +2105,14 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                         return (
                           <button
                             key={q.qNum}
-                            onClick={() => setInspectedQuestion(q)}
-                            className={`h-12 rounded-xl font-mono text-xs flex flex-col items-center justify-center border transition-all cursor-pointer ${btnStyle} ${
-                              isSelected ? 'ring-2 ring-primary scale-105 shadow-md' : ''
-                            }`}
+                            onClick={() => {
+                              const fullQ = currentExam?.questions?.find(
+                                (item) => (q.id && item.id === q.id) || item.qNum === q.qNum
+                              );
+                              setInspectedQuestion(fullQ ? { ...fullQ, ...q } : q);
+                            }}
+                            className={`h-12 rounded-xl font-mono text-xs flex flex-col items-center justify-center border transition-all cursor-pointer ${btnStyle} ${isSelected ? 'ring-2 ring-primary scale-105 shadow-md' : ''
+                              }`}
                           >
                             <span className="font-bold">Q{q.qNum}</span>
                             <span className="text-[9px] opacity-70">
@@ -2155,19 +2144,17 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                         <div className={`grid grid-cols-1 ${inspectedQuestion.status !== 'correct' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 text-xs font-mono`}>
                           <div className="p-3 bg-slate-900/60 rounded-lg border border-slate-800">
                             <span className="text-slate-500 block text-[10px] uppercase font-bold">Outcome</span>
-                            <span className={`font-bold ${
-                              inspectedQuestion.status === 'correct' ? 'text-emerald-400' :
-                              inspectedQuestion.status === 'wrong' ? 'text-rose-400' : 'text-slate-400'
-                            }`}>
+                            <span className={`font-bold ${inspectedQuestion.status === 'correct' ? 'text-emerald-400' :
+                                inspectedQuestion.status === 'wrong' ? 'text-rose-400' : 'text-slate-400'
+                              }`}>
                               {inspectedQuestion.status.toUpperCase()}
                             </span>
                           </div>
                           <div className="p-3 bg-slate-900/60 rounded-lg border border-slate-800">
                             <span className="text-slate-500 block text-[10px] uppercase font-bold">Answer Given by Student</span>
-                            <span className={`font-bold ${
-                              inspectedQuestion.status === 'correct' ? 'text-emerald-400' :
-                              inspectedQuestion.status === 'wrong' ? 'text-rose-400' : 'text-slate-400'
-                            }`}>
+                            <span className={`font-bold ${inspectedQuestion.status === 'correct' ? 'text-emerald-400' :
+                                inspectedQuestion.status === 'wrong' ? 'text-rose-400' : 'text-slate-400'
+                              }`}>
                               {inspectedQuestion.studentAnswer !== null && inspectedQuestion.studentAnswer !== undefined && inspectedQuestion.studentAnswer !== ''
                                 ? inspectedQuestion.studentAnswer
                                 : 'Not Attempted (Skipped)'}
@@ -2193,6 +2180,8 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                             </div>
                             {inspectedQuestion.image_url && (
                               <img
+                                loading="lazy"
+                                decoding="async"
                                 src={inspectedQuestion.image_url}
                                 alt={`Question ${inspectedQuestion.qNum} diagram`}
                                 className="max-h-60 rounded-lg border border-slate-800 object-contain bg-black/20 p-1"
@@ -2238,11 +2227,10 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                                         </div>
                                         <div className="flex items-center gap-1 shrink-0">
                                           {isStudentChoice && (
-                                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${
-                                              inspectedQuestion.status === 'correct'
+                                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase ${inspectedQuestion.status === 'correct'
                                                 ? 'bg-emerald-500/20 text-emerald-300'
                                                 : 'bg-rose-500/20 text-rose-300'
-                                            }`}>
+                                              }`}>
                                               Student
                                             </span>
                                           )}
@@ -2281,7 +2269,7 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
           {/* ── Sub-View B: Exam Benchmark Overview ── */}
           {examViewMode === 'overview' && (
             <div className="space-y-8 animate-in fade-in duration-300">
-              
+
               {/* Exam Overview KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                 <div className="bg-[#060913]/60 border border-slate-900/60 p-5 rounded-2xl space-y-1">
@@ -2368,57 +2356,57 @@ export default function StudentAnalyticsWorkspace({ adminTests = [] }) {
                 </div>
 
                 {showExamAttendees && (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-900/80 bg-slate-950/40 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                        <th className="p-4">Rank</th>
-                        <th className="p-4">Roll No</th>
-                        <th className="p-4">Student Name</th>
-                        <th className="p-4">Score</th>
-                        <th className="p-4">Accuracy</th>
-                        <th className="p-4">Time Taken</th>
-                        <th className="p-4">Percentile</th>
-                        <th className="p-4">Proctor</th>
-                        <th className="p-4 text-right">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-900/60 text-xs text-slate-300">
-                      {examAttendees.map((a) => (
-                        <tr
-                          key={a.id}
-                          onClick={() => {
-                            setSelectedExamStudentId(a.id);
-                            setExamViewMode('individual');
-                          }}
-                          className="hover:bg-slate-900/40 transition-colors cursor-pointer group"
-                        >
-                          <td className="p-4 font-headline font-black text-cyan-400">#{a.rank}</td>
-                          <td className="p-4 font-mono font-bold text-slate-400">{a.rollNo}</td>
-                          <td className="p-4 font-bold text-slate-100 group-hover:text-primary transition-colors">
-                            {a.name}
-                          </td>
-                          <td className="p-4 font-mono font-bold text-slate-200">
-                            {a.score} <span className="text-slate-500 font-normal">/ {currentExam.maxScore}</span>
-                          </td>
-                          <td className="p-4 font-mono font-bold text-emerald-400">{a.accuracy}%</td>
-                          <td className="p-4 font-mono text-slate-400">{a.timeTaken}</td>
-                          <td className="p-4 font-mono text-cyan-300 font-bold">{a.percentile}</td>
-                          <td className="p-4">
-                            <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 text-[10px] font-bold uppercase">
-                              {a.proctorStatus}
-                            </span>
-                          </td>
-                          <td className="p-4 text-right">
-                            <button className="px-3 py-1 bg-primary/20 hover:bg-primary text-cyan-300 hover:text-white rounded-lg text-xs font-bold transition-colors cursor-pointer border border-primary/30">
-                              View Analysis
-                            </button>
-                          </td>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-900/80 bg-slate-950/40 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                          <th className="p-4">Rank</th>
+                          <th className="p-4">Roll No</th>
+                          <th className="p-4">Student Name</th>
+                          <th className="p-4">Score</th>
+                          <th className="p-4">Accuracy</th>
+                          <th className="p-4">Time Taken</th>
+                          <th className="p-4">Percentile</th>
+                          <th className="p-4">Proctor</th>
+                          <th className="p-4 text-right">Actions</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-900/60 text-xs text-slate-300">
+                        {examAttendees.map((a) => (
+                          <tr
+                            key={a.id}
+                            onClick={() => {
+                              setSelectedExamStudentId(a.id);
+                              setExamViewMode('individual');
+                            }}
+                            className="hover:bg-slate-900/40 transition-colors cursor-pointer group"
+                          >
+                            <td className="p-4 font-headline font-black text-cyan-400">#{a.rank}</td>
+                            <td className="p-4 font-mono font-bold text-slate-400">{a.rollNo}</td>
+                            <td className="p-4 font-bold text-slate-100 group-hover:text-primary transition-colors">
+                              {a.name}
+                            </td>
+                            <td className="p-4 font-mono font-bold text-slate-200">
+                              {a.score} <span className="text-slate-500 font-normal">/ {currentExam.maxScore}</span>
+                            </td>
+                            <td className="p-4 font-mono font-bold text-emerald-400">{a.accuracy}%</td>
+                            <td className="p-4 font-mono text-slate-400">{a.timeTaken}</td>
+                            <td className="p-4 font-mono text-cyan-300 font-bold">{a.percentile}</td>
+                            <td className="p-4">
+                              <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-800/40 text-emerald-400 text-[10px] font-bold uppercase">
+                                {a.proctorStatus}
+                              </span>
+                            </td>
+                            <td className="p-4 text-right">
+                              <button className="px-3 py-1 bg-primary/20 hover:bg-primary text-cyan-300 hover:text-white rounded-lg text-xs font-bold transition-colors cursor-pointer border border-primary/30">
+                                View Analysis
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
               </div>
 

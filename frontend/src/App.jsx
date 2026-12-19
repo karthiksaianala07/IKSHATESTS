@@ -1,22 +1,21 @@
-import React, { useEffect, useState, lazy, Suspense } from 'react';
+import React, { useEffect, useState, useRef, lazy, Suspense } from 'react';
 import { Routes, Route, Link, useLocation, Navigate, useNavigate } from 'react-router-dom';
 import { Menu, X, ChevronDown, Shield } from 'lucide-react';
 import Home from './pages/Home';
-import Dashboard from './pages/Dashboard';
-import TestLibrary from './pages/TestLibrary';
-import LibrarySection from './pages/LibrarySection';
-import Exams from './pages/Exams';
 import Login from './pages/Login';
-import Pricing from './pages/Pricing';
-import PlansComingSoon from './pages/PlansComingSoon';
-import SignUpComingSoon from './pages/SignUpComingSoon';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { TenantProvider } from './context/TenantContext';
 import { MathKeyboardProvider } from './context/MathKeyboardContext';
 import { Logo } from './components/Logo';
-import SparkleOrbs from './components/SparkleOrbs';
 
-// Lazy loaded heavy modules to drastically reduce initial bundle size and lighten mobile memory
+// Lazy loaded routes & heavy modules to drastically reduce initial bundle size and lighten mobile memory
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const TestLibrary = lazy(() => import('./pages/TestLibrary'));
+const LibrarySection = lazy(() => import('./pages/LibrarySection'));
+const Exams = lazy(() => import('./pages/Exams'));
+const PlansComingSoon = lazy(() => import('./pages/PlansComingSoon'));
+const SignUpComingSoon = lazy(() => import('./pages/SignUpComingSoon'));
+const SparkleOrbs = lazy(() => import('./components/SparkleOrbs'));
 const TestConsole = lazy(() => import('./pages/TestConsole'));
 const AdminPortal = lazy(() => import('./pages/AdminPortal'));
 const TestPaperPdfView = lazy(() => import('./pages/TestPaperPdfView'));
@@ -107,26 +106,63 @@ function AppContent() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMenuExpanded, setIsMenuExpanded] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [enableAmbientEffects, setEnableAmbientEffects] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const isDesktop = window.innerWidth >= 1024;
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const hasEnoughCores = !navigator.hardwareConcurrency || navigator.hardwareConcurrency > 4;
+    return isDesktop && !prefersReduced && hasEnoughCores;
+  });
+  const tickingRef = useRef(false);
+  const lastScrolledRef = useRef(false);
+  const lastThemeRef = useRef('orange');
 
   useEffect(() => {
-    const handleScroll = () => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    const updateAmbient = () => {
+      const isDesktop = window.innerWidth >= 1024;
+      const prefersReduced = mq ? mq.matches : false;
+      const hasEnoughCores = !navigator.hardwareConcurrency || navigator.hardwareConcurrency > 4;
+      setEnableAmbientEffects(isDesktop && !prefersReduced && hasEnoughCores);
+    };
+    window.addEventListener('resize', updateAmbient, { passive: true });
+    if (mq && mq.addEventListener) mq.addEventListener('change', updateAmbient);
+    return () => {
+      window.removeEventListener('resize', updateAmbient);
+      if (mq && mq.removeEventListener) mq.removeEventListener('change', updateAmbient);
+    };
+  }, []);
+
+  useEffect(() => {
+    const updateScrollState = () => {
       const scrollY = window.scrollY;
-      setIsScrolled(scrollY >= 250);
-      if (scrollY < 250) {
-        setIsMenuExpanded(false);
+      const nextScrolled = scrollY >= 250;
+      if (nextScrolled !== lastScrolledRef.current) {
+        lastScrolledRef.current = nextScrolled;
+        setIsScrolled(nextScrolled);
+        if (!nextScrolled) {
+          setIsMenuExpanded(false);
+        }
       }
 
-      if (scrollY < 250) {
-        setActiveTheme('orange');
-      } else if (scrollY < 750) {
-        setActiveTheme('red');
-      } else {
-        setActiveTheme('cyan');
+      const nextTheme = scrollY < 250 ? 'orange' : scrollY < 750 ? 'red' : 'cyan';
+      if (nextTheme !== lastThemeRef.current) {
+        lastThemeRef.current = nextTheme;
+        setActiveTheme(nextTheme);
+      }
+      tickingRef.current = false;
+    };
+
+    const handleScroll = () => {
+      if (!tickingRef.current) {
+        tickingRef.current = true;
+        window.requestAnimationFrame(updateScrollState);
       }
     };
+
     window.addEventListener('scroll', handleScroll, { passive: true });
-    // Run handleScroll initially to set the state on render
-    handleScroll();
+    updateScrollState();
     return () => window.removeEventListener('scroll', handleScroll);
   }, [location.pathname]);
 
@@ -156,8 +192,9 @@ function AppContent() {
     root.classList.add(`theme-${activeTheme}`);
   }, [activeTheme]);
 
-  // Dynamic parallax coordinates drift for background bioluminescent light orbs
+  // Dynamic parallax coordinates drift for background bioluminescent light orbs (desktop only)
   useEffect(() => {
+    if (!enableAmbientEffects) return;
     const moveBlobs = () => {
       const top = Math.floor(Math.random() * 50); // 0% to 50%
       const right = Math.floor(Math.random() * 50); // 0% to 50%
@@ -168,13 +205,10 @@ function AppContent() {
       setBlob2Pos({ bottom: `${bottom}%`, left: `${left}%` });
     };
 
-    // Calculate initial positions
     moveBlobs();
-
-    // Recalculate coordinates every 8 seconds for a slow, floating drift
     const interval = setInterval(moveBlobs, 8000);
     return () => clearInterval(interval);
-  }, []);
+  }, [enableAmbientEffects]);
 
   const isTestPaperPdf = location.pathname.startsWith('/admin/test-paper/');
   const isTestConsole = location.pathname.includes('/test/') && !isTestPaperPdf;
@@ -226,36 +260,38 @@ function AppContent() {
   return (
     <div className={`bg-[#0a1128] text-[#fefcfb] font-body ${isBlockedPage ? 'h-[100dvh] max-h-[100dvh] overflow-hidden' : 'min-h-screen min-h-[100dvh] overflow-x-hidden'} w-full max-w-full flex flex-col selection:bg-[#1282a2]/30 selection:text-white relative`}>
       
-      {/* Global Dynamic Pulsating Background Lights */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        {/* Blob 1: Top-Right */}
-        <div 
-          className="absolute w-[600px] h-[600px] rounded-full mix-blend-screen filter blur-[150px] transition-all duration-[4000ms] ease-in-out animate-pulse"
-          style={{
-            top: blob1Pos.top,
-            right: blob1Pos.right,
-            backgroundColor: 
-              activeTheme === 'orange' ? 'rgba(18,130,162,0.14)' :
-              activeTheme === 'red' ? 'rgba(254,252,251,0.14)' :
-              activeTheme === 'cyan' ? 'rgba(3,64,120,0.16)' :
-              'rgba(18,130,162,0.14)'
-          }}
-        />
-        {/* Blob 2: Bottom-Left */}
-        <div 
-          className="absolute w-[600px] h-[600px] rounded-full mix-blend-screen filter blur-[150px] transition-all duration-[4000ms] ease-in-out animate-[pulse_3s_ease-in-out_infinite]"
-          style={{
-            animationDelay: '1s',
-            bottom: blob2Pos.bottom,
-            left: blob2Pos.left,
-            backgroundColor: 
-              activeTheme === 'orange' ? 'rgba(18,130,162,0.12)' :
-              activeTheme === 'red' ? 'rgba(254,252,251,0.12)' :
-              activeTheme === 'cyan' ? 'rgba(3,64,120,0.14)' :
-              'rgba(18,130,162,0.12)'
-          }}
-        />
-      </div>
+      {/* Global Dynamic Pulsating Background Lights (hidden on mobile/low-end/reduced-motion) */}
+      {enableAmbientEffects && (
+        <div className="hidden lg:block fixed inset-0 pointer-events-none z-0 overflow-hidden ambient-blur-orb">
+          {/* Blob 1: Top-Right */}
+          <div 
+            className="absolute w-[600px] h-[600px] rounded-full mix-blend-screen filter blur-[150px] transition-all duration-[4000ms] ease-in-out animate-pulse"
+            style={{
+              top: blob1Pos.top,
+              right: blob1Pos.right,
+              backgroundColor: 
+                activeTheme === 'orange' ? 'rgba(18,130,162,0.14)' :
+                activeTheme === 'red' ? 'rgba(254,252,251,0.14)' :
+                activeTheme === 'cyan' ? 'rgba(3,64,120,0.16)' :
+                'rgba(18,130,162,0.14)'
+            }}
+          />
+          {/* Blob 2: Bottom-Left */}
+          <div 
+            className="absolute w-[600px] h-[600px] rounded-full mix-blend-screen filter blur-[150px] transition-all duration-[4000ms] ease-in-out animate-[pulse_3s_ease-in-out_infinite]"
+            style={{
+              animationDelay: '1s',
+              bottom: blob2Pos.bottom,
+              left: blob2Pos.left,
+              backgroundColor: 
+                activeTheme === 'orange' ? 'rgba(18,130,162,0.12)' :
+                activeTheme === 'red' ? 'rgba(254,252,251,0.12)' :
+                activeTheme === 'cyan' ? 'rgba(3,64,120,0.14)' :
+                'rgba(18,130,162,0.12)'
+            }}
+          />
+        </div>
+      )}
 
       {/* Universal Floating Glassmorphic Tab Navigation (Desktop: md and up) */}
       <div 
@@ -451,19 +487,21 @@ function AppContent() {
       {/* Main Routing Content */}
       <main className={`${location.pathname === '/' ? 'pt-0' : isBlockedPage ? 'pt-14 sm:pt-16 md:pt-20 pb-0' : 'pt-20 sm:pt-24 md:pt-32'} flex-1 flex flex-col ${isBlockedPage ? 'h-[100dvh] max-h-[100dvh] overflow-hidden justify-between' : 'min-h-screen min-h-[100dvh]'} w-full max-w-full bg-transparent relative z-10`}>
         <div className={`flex-1 w-full ${isBlockedPage ? 'flex flex-col justify-center items-center overflow-hidden' : ''}`}>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/plans" element={<PlansComingSoon />} />
-            <Route path="/register" element={<SignUpComingSoon />} />
-            <Route path="/signup" element={<SignUpComingSoon />} />
-            <Route path="/exams" element={<div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><Exams /></div>} />
-            <Route path="/dashboard" element={<ProtectedRoute><div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><Dashboard /></div></ProtectedRoute>} />
-            <Route path="/jee-library" element={<div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><TestLibrary pathway="jee" /></div>} />
-            <Route path="/neet-library" element={<div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><TestLibrary pathway="neet" /></div>} />
-            <Route path="/library/:section" element={<ProtectedRoute><div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><LibrarySection /></div></ProtectedRoute>} />
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/plans" element={<PlansComingSoon />} />
+              <Route path="/register" element={<SignUpComingSoon />} />
+              <Route path="/signup" element={<SignUpComingSoon />} />
+              <Route path="/exams" element={<div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><Exams /></div>} />
+              <Route path="/dashboard" element={<ProtectedRoute><div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><Dashboard /></div></ProtectedRoute>} />
+              <Route path="/jee-library" element={<div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><TestLibrary pathway="jee" /></div>} />
+              <Route path="/neet-library" element={<div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><TestLibrary pathway="neet" /></div>} />
+              <Route path="/library/:section" element={<ProtectedRoute><div className="p-4 md:p-8 min-h-[calc(100vh-4rem)]"><LibrarySection /></div></ProtectedRoute>} />
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
         </div>
         
         {/* Global Footer (shown on inner pages and Plans/SignUp, hidden on Home which has dedicated dark footer) */}
@@ -497,8 +535,12 @@ function AppContent() {
         )}
       </main>
 
-      {/* Sparkle Orbs Interactive Layer (placed at bottom of DOM order to guarantee click priority) */}
-      <SparkleOrbs />
+      {/* Sparkle Orbs Interactive Layer (desktop high-core only, lazy-loaded) */}
+      {enableAmbientEffects && (
+        <Suspense fallback={null}>
+          <SparkleOrbs />
+        </Suspense>
+      )}
     </div>
   );
 }

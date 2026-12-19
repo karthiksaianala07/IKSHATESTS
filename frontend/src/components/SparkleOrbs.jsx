@@ -33,37 +33,43 @@ export default function SparkleOrbs() {
     })
   );
 
-  // Smooth Water-flow Animation Loop (Desktop only; static positions on mobile to save battery and GPU)
+  // GPU-composited transform animation (Desktop + non-reduced-motion + visible tab only)
   useEffect(() => {
-    const isMobile = typeof window !== 'undefined' && (window.innerWidth < 1024 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent));
-    if (isMobile) {
-      orbs.current.forEach((orb, idx) => {
-        const el = orbsRef.current[idx];
-        if (el) {
-          el.style.left = `${orb.anchorX}%`;
-          el.style.top = `${orb.anchorY}%`;
-        }
-      });
+    if (typeof window === 'undefined') return;
+    const isMobile = window.innerWidth < 1024 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const isLowCore = navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
+
+    if (isMobile || prefersReduced || isLowCore) {
       return;
     }
 
+    let isRunning = true;
+
     const updatePositions = () => {
-      // 1. Move Orbs (direct DOM style manipulation for 0% React overhead)
+      if (!isRunning || document.hidden) {
+        animationRef.current = null;
+        return;
+      }
+
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      // 1. Move Orbs with GPU-composited translate3d (avoids layout thrashing)
       orbs.current.forEach((orb, idx) => {
         if (orb.isRespawning) return;
 
         orb.angle += orb.speed;
-        const x = orb.anchorX + Math.cos(orb.angle) * orb.radiusX;
-        const y = orb.anchorY + Math.sin(orb.angle * 0.8 + orb.phase) * orb.radiusY;
+        const dx = ((Math.cos(orb.angle) * orb.radiusX) / 100) * vw;
+        const dy = ((Math.sin(orb.angle * 0.8 + orb.phase) * orb.radiusY) / 100) * vh;
 
         const el = orbsRef.current[idx];
         if (el) {
-          el.style.left = `${x}%`;
-          el.style.top = `${y}%`;
+          el.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) translate(-50%, -50%)`;
         }
       });
 
-      // 2. Move Active Sparkles (if any exist)
+      // 2. Move Active Sparkles only when any exist
       setParticles(prev => {
         if (prev.length === 0) return prev;
         return prev
@@ -71,7 +77,7 @@ export default function SparkleOrbs() {
             ...p,
             x: p.x + p.vx,
             y: p.y + p.vy,
-            vy: p.vy + 0.04, // subtle gravity pull
+            vy: p.vy + 0.04,
             opacity: p.opacity - 0.02,
             scale: p.scale * 0.96
           }))
@@ -81,8 +87,20 @@ export default function SparkleOrbs() {
       animationRef.current = requestAnimationFrame(updatePositions);
     };
 
+    const handleVisibilityChange = () => {
+      if (!document.hidden && isRunning && !animationRef.current) {
+        animationRef.current = requestAnimationFrame(updatePositions);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     animationRef.current = requestAnimationFrame(updatePositions);
-    return () => cancelAnimationFrame(animationRef.current);
+
+    return () => {
+      isRunning = false;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (animationRef.current) cancelAnimationFrame(animationRef.current);
+    };
   }, []);
 
   const handleOrbHover = (idx, event) => {
@@ -166,11 +184,11 @@ export default function SparkleOrbs() {
             zIndex: 1, // Sits behind the relative z-10 main content wrapper
             width: `${orb.size}px`,
             height: `${orb.size}px`,
-            transform: 'translate(-50%, -50%)',
+            transform: 'translate3d(0, 0, 0) translate(-50%, -50%)',
+            willChange: 'transform',
             borderColor: orb.color.shadow, // Soft semi-transparent border color
             backgroundColor: 'rgba(255, 255, 255, 0.01)',
             boxShadow: `inset 0 0 10px ${orb.color.shadow}, 0 0 15px ${orb.color.shadow}`,
-            // Smoothen initial positioning transitions
             left: `${orb.anchorX}%`,
             top: `${orb.anchorY}%`
           }}

@@ -2181,14 +2181,8 @@ app.get('/api/admin/student-analytics', async (req, res) => {
           topperTime: '—',
           subject: subj,
           topic: q.chapter || `${subj} Problem`,
-          question_pattern: q.question_pattern || 'MCQ',
-          text: q.text || '',
-          sub_text: q.sub_text || '',
-          image_url: q.image_url || null,
-          options: Array.isArray(q.options) ? q.options : [],
           studentAnswer: hasResp ? String(resp).trim() : null,
-          correctAnswer: q.correct_answer ?? null,
-          explanation: q.explanation || ''
+          correctAnswer: q.correct_answer ?? null
         };
       });
 
@@ -2431,6 +2425,21 @@ app.get('/api/admin/student-analytics', async (req, res) => {
         };
       });
 
+      // Attach full question content once per exam (deduplicated from per-attendee questionMatrix)
+      const orderedQuestions = applyQuestionOrder(qList, t.savedOrder).map((q, idx) => ({
+        id: q.id,
+        qNum: idx + 1,
+        subject: q.subject || 'General',
+        topic: q.chapter || `${q.subject || 'General'} Problem`,
+        question_pattern: q.question_pattern || 'MCQ',
+        text: q.text || '',
+        sub_text: q.sub_text || '',
+        image_url: q.image_url || null,
+        options: Array.isArray(q.options) ? q.options : [],
+        correctAnswer: q.correct_answer ?? null,
+        explanation: q.explanation || ''
+      }));
+
       return {
         id: t.id,
         title: t.title,
@@ -2451,6 +2460,7 @@ app.get('/api/admin/student-analytics', async (req, res) => {
           { range: '51 - 100', count: scores.filter(sc => sc > 50).length, color: 'bg-emerald-500/60' }
         ],
         subjectBreakdown,
+        questions: orderedQuestions,
         attendees
       };
     });

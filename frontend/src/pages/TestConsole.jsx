@@ -138,6 +138,7 @@ export default function TestConsole() {
 
   const [showInstructions, setShowInstructions] = useState(false);
   const [showQuestionPaper, setShowQuestionPaper] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
 
   const [webcamStream, setWebcamStream] = useState(null);
   const [webcamPermissionGranted, setWebcamPermissionGranted] = useState(true);
@@ -157,9 +158,9 @@ export default function TestConsole() {
   const violationsCountRef = useRef(0);
 
   const [currentQ, setCurrentQ] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(10800); 
+  const [timeLeft, setTimeLeft] = useState(10800);
   const [answers, setAnswers] = useState({});
-  const [status, setStatus] = useState([]); 	
+  const [status, setStatus] = useState([]);
 
   const answersRef = useRef({});
   answersRef.current = answers;
@@ -168,7 +169,7 @@ export default function TestConsole() {
   const isSubmittingRef = useRef(false);
   const handleSubmitRef = useRef(null);
 
-  const stopWebcam = () => {};
+  const stopWebcam = () => { };
 
   const buildCanonicalAnswers = (ansMap, qList) => {
     const out = {};
@@ -205,7 +206,7 @@ export default function TestConsole() {
         try {
           const cached = localStorage.getItem(`iksha_test_answers_${id}`);
           if (cached) savedAnswers = JSON.parse(cached);
-        } catch {}
+        } catch { }
         setAnswers(savedAnswers);
         setStatus(shuffled.map((_, i) => {
           if (savedAnswers[i] !== undefined) return 'ANSWERED';
@@ -227,7 +228,7 @@ export default function TestConsole() {
                 return i === 0 ? 'NOT_ANSWERED' : 'NOT_VISITED';
               }));
             }
-          }).catch(() => {});
+          }).catch(() => { });
         }
       })
       .catch(err => {
@@ -239,7 +240,7 @@ export default function TestConsole() {
         try {
           const cached = localStorage.getItem(`iksha_test_answers_${id}`);
           if (cached) savedAnswers = JSON.parse(cached);
-        } catch {}
+        } catch { }
         setAnswers(savedAnswers);
         setStatus(shuffledFallback.map((_, i) => {
           if (savedAnswers[i] !== undefined) return 'ANSWERED';
@@ -254,7 +255,7 @@ export default function TestConsole() {
     if (id && Object.keys(answers).length > 0) {
       try {
         localStorage.setItem(`iksha_test_answers_${id}`, JSON.stringify(answers));
-      } catch {}
+      } catch { }
     }
   }, [answers, id]);
 
@@ -273,7 +274,7 @@ export default function TestConsole() {
         currentQ,
         timeLeft,
         status
-      }).catch(() => {});
+      }).catch(() => { });
     }, 2000);
 
     return () => clearTimeout(timer);
@@ -297,8 +298,8 @@ export default function TestConsole() {
     const h = Math.floor(secs / 3600);
     const m = Math.floor((secs % 3600) / 60);
     const s = secs % 60;
-    if (h > 0) return `${h}h ${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`;
-    return `${String(m).padStart(2,'0')}m ${String(s).padStart(2,'0')}s`;
+    if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+    return `${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
   };
 
   const isLocked = scheduledAt && countdown !== null && countdown > 0;
@@ -329,26 +330,26 @@ export default function TestConsole() {
   // Window Focus and Fullscreen Event Listeners with Debounce and Cooldown
   useEffect(() => {
     if (!isStarted || isSubmitted) return;
-    
-    const handleFullscreenChange = () => { 
+
+    const handleFullscreenChange = () => {
       if (!document.fullscreenElement && !isViolationModalOpenRef.current) {
-        handleViolation("Fullscreen mode was exited. Fullscreen is mandatory during the exam."); 
-      } 
+        handleViolation("Fullscreen mode was exited. Fullscreen is mandatory during the exam.");
+      }
     };
 
-    const handleVisibilityChange = () => { 
+    const handleVisibilityChange = () => {
       if (document.hidden && !isViolationModalOpenRef.current) {
-        handleViolation("Tab switch detected. You are not allowed to navigate away from the exam page."); 
-      } 
+        handleViolation("Tab switch detected. You are not allowed to navigate away from the exam page.");
+      }
     };
 
-    const handleBlur = () => { 
+    const handleBlur = () => {
       if (isViolationModalOpenRef.current) return;
       if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
       // Give a 1500ms grace period so fleeting OS notifications or window clicks don't falsely flag
       blurTimeoutRef.current = setTimeout(() => {
         if (!document.hasFocus() && !isViolationModalOpenRef.current && (document.hidden || !document.fullscreenElement)) {
-          handleViolation("Window focus lost. You are restricted from switching to other applications."); 
+          handleViolation("Window focus lost. You are restricted from switching to other applications.");
         }
       }, 1500);
     };
@@ -511,7 +512,7 @@ export default function TestConsole() {
   };
 
   const gracefullyExit = async () => {
-    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) {}
+    try { if (document.fullscreenElement) await document.exitFullscreen(); } catch (e) { }
   };
 
   const handleSubmit = (forcedViolationReason = null, currentViolations = violationsListRef.current, currentCount = violationsCountRef.current) => {
@@ -526,10 +527,10 @@ export default function TestConsole() {
     const latestAnswers = answersRef.current || {};
     let score = 0, correct = 0, wrong = 0, unattempted = 0;
     mockQuestions.forEach((q, i) => {
-       if (latestAnswers[i] !== undefined && latestAnswers[i] !== null && String(latestAnswers[i]).trim() !== '') {
-         if (checkAnswer(latestAnswers[i], q)) { score += 4; correct++; }
-         else { score -= 1; wrong++; }
-       } else unattempted++;
+      if (latestAnswers[i] !== undefined && latestAnswers[i] !== null && String(latestAnswers[i]).trim() !== '') {
+        if (checkAnswer(latestAnswers[i], q)) { score += 4; correct++; }
+        else { score -= 1; wrong++; }
+      } else unattempted++;
     });
 
     const finalViolations = [...currentViolations];
@@ -579,7 +580,7 @@ export default function TestConsole() {
 
     try {
       localStorage.removeItem(`iksha_test_answers_${id}`);
-    } catch {}
+    } catch { }
 
     stopWebcam();
     setIsSubmitted(true);
@@ -609,7 +610,7 @@ export default function TestConsole() {
   };
 
   const handleClear = () => {
-    const newAnswers = {...answers};
+    const newAnswers = { ...answers };
     delete newAnswers[currentQ];
     setAnswers(newAnswers);
     updateStatus(currentQ, 'NOT_ANSWERED');
@@ -643,7 +644,7 @@ export default function TestConsole() {
   };
 
   const getStatusColor = (s) => {
-    switch(s) {
+    switch (s) {
       case 'ANSWERED': return 'bg-[#22c55e] border-[#16a34a] text-white rounded-t-lg rounded-b shadow-[inset_0_-3px_0_rgba(0,0,0,0.2)]';
       case 'NOT_ANSWERED': return 'bg-[#ef4444] border-[#dc2626] text-white rounded-t-lg rounded-b shadow-[inset_0_-3px_0_rgba(0,0,0,0.2)]';
       case 'NOT_VISITED': return 'bg-[#e2e8f0] border-[#cbd5e1] text-[#475569] rounded-sm';
@@ -722,15 +723,15 @@ export default function TestConsole() {
     return (
       <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#0a0f1d] text-white p-6 overflow-y-auto">
         <div className="absolute top-6 left-6 flex items-center gap-3 z-[101]">
-          <button 
-            onClick={() => { stopWebcam(); navigate(-1); }} 
+          <button
+            onClick={() => { stopWebcam(); navigate(-1); }}
             className="flex items-center gap-2 px-5 py-2.5 bg-slate-800/80 hover:bg-slate-700 text-slate-200 font-bold rounded-xl border border-slate-700/50 transition-all cursor-pointer"
           >
             <ArrowLeft size={16} />
             <span>Back</span>
           </button>
-          <button 
-            onClick={() => { stopWebcam(); navigate('/'); }} 
+          <button
+            onClick={() => { stopWebcam(); navigate('/'); }}
             className="flex items-center justify-center p-3 bg-slate-800/80 hover:bg-slate-700 text-slate-200 font-bold rounded-xl border border-slate-700/50 transition-all cursor-pointer"
             title="Back to Home"
           >
@@ -790,11 +791,10 @@ export default function TestConsole() {
                 await enforceFullscreen();
                 setIsStarted(true);
               }}
-              className={`w-full py-4 rounded-xl font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-lg ${
-                isLocked
+              className={`w-full py-4 rounded-xl font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 shadow-lg ${isLocked
                   ? 'bg-slate-700/60 text-slate-400 cursor-not-allowed border border-slate-600/40'
                   : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:brightness-110 text-white shadow-indigo-500/20 cursor-pointer active:scale-95'
-              }`}
+                }`}
             >
               {isLocked ? (
                 <>
@@ -867,7 +867,7 @@ export default function TestConsole() {
 
     return (
       <div className="fixed inset-0 h-screen h-[100dvh] w-screen bg-[#070d1d] text-slate-100 flex flex-col justify-between p-3 sm:p-4 md:p-5 overflow-hidden select-none font-sans z-[100]">
-        
+
         {/* 1. Header Bar */}
         <header className="flex items-center justify-between pb-2 border-b border-slate-800/80 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -886,7 +886,7 @@ export default function TestConsole() {
 
         {/* 2. Middle Body: Fits within viewport without scrolling */}
         <main className="flex-1 min-h-0 flex flex-col justify-center gap-2.5 md:gap-3 py-2 max-w-5xl mx-auto w-full">
-          
+
           {/* Card A: Score Hero & Quick Pill Breakdown */}
           <div className="bg-gradient-to-br from-[#11192e] via-[#0d1527] to-[#141d34] border border-slate-700/60 p-4 md:p-5 rounded-2xl shadow-xl flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
             {/* Left: Score & Verdict */}
@@ -904,11 +904,10 @@ export default function TestConsole() {
                 <span className="px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-white/10 text-slate-200 border border-white/10 w-fit">
                   {percentage}% Aggregate
                 </span>
-                <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider border flex items-center gap-1 w-fit ${
-                  isCleared 
-                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' 
+                <span className={`px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider border flex items-center gap-1 w-fit ${isCleared
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
                     : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                }`}>
+                  }`}>
                   <span className="material-symbols-outlined text-xs">
                     {isCleared ? 'verified' : 'info'}
                   </span>
@@ -993,8 +992,8 @@ export default function TestConsole() {
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
                 {subjects.map((sub, idx) => (
-                  <div 
-                    key={idx} 
+                  <div
+                    key={idx}
                     className="bg-[#10172b]/90 border border-slate-700/50 hover:border-indigo-500/40 p-3 rounded-xl shadow-sm flex flex-col justify-between"
                   >
                     <div className="flex items-center justify-between mb-1.5">
@@ -1005,7 +1004,7 @@ export default function TestConsole() {
                         {sub.score} / {sub.maxScore}
                       </span>
                     </div>
-                    
+
                     {/* Accuracy bar */}
                     <div className="space-y-0.5 mb-1.5">
                       <div className="flex justify-between text-[9px] font-bold text-slate-400">
@@ -1013,10 +1012,9 @@ export default function TestConsole() {
                         <span>{sub.accuracy}%</span>
                       </div>
                       <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                        <div 
-                          className={`h-full rounded-full ${
-                            sub.accuracy >= 70 ? 'bg-emerald-400' : sub.accuracy >= 40 ? 'bg-amber-400' : 'bg-rose-400'
-                          }`}
+                        <div
+                          className={`h-full rounded-full ${sub.accuracy >= 70 ? 'bg-emerald-400' : sub.accuracy >= 40 ? 'bg-amber-400' : 'bg-rose-400'
+                            }`}
                           style={{ width: `${sub.accuracy}%` }}
                         />
                       </div>
@@ -1074,7 +1072,7 @@ export default function TestConsole() {
 
   return (
     <div className="fixed inset-0 z-[100] flex flex-col text-[#334155] bg-white font-sans text-base select-none">
-      
+
       {/* 1. Security Violation Overlay */}
       {violationWarning && !isSubmitted && (
         <div className="fixed inset-0 bg-black/95 z-[99999] flex flex-col items-center justify-center text-center p-6 backdrop-blur-md">
@@ -1084,7 +1082,7 @@ export default function TestConsole() {
             <p className="text-slate-400 mb-6 leading-relaxed">
               {violationWarning.reason}
             </p>
-            
+
             <div className="bg-red-500/10 border border-red-500/20 p-4 rounded-2xl mb-6">
               <p className="text-[10px] uppercase tracking-widest font-black text-red-400">Proctoring Warning</p>
               <p className="text-3xl font-black text-red-500 mt-1">Warning #{violationWarning.count}</p>
@@ -1103,14 +1101,14 @@ export default function TestConsole() {
               </div>
             )}
 
-            <button 
+            <button
               onClick={async () => {
                 isViolationModalOpenRef.current = false;
                 lastViolationTimeRef.current = Date.now();
                 setViolationWarning(null);
                 setResumeCountdown(null);
                 await enforceFullscreen();
-              }} 
+              }}
               className="w-full py-4 bg-gradient-to-r from-red-600 to-amber-600 hover:brightness-110 text-white font-black rounded-xl uppercase tracking-widest shadow-lg shadow-red-600/20 cursor-pointer"
             >
               Resume Exam (Re-verify Fullscreen)
@@ -1120,35 +1118,44 @@ export default function TestConsole() {
       )}
 
       {/* Header */}
-      <header className="fixed top-0 left-0 w-full h-[64px] z-50 flex items-center justify-between px-6 bg-[#162839] text-white">
-        <div className="flex items-center gap-4">
-          <h1 className="font-bold text-lg text-white">JEE Main 2024 - Session 1</h1>
+      <header className="fixed top-0 left-0 w-full min-h-[60px] sm:h-[64px] z-50 flex items-center justify-between gap-2 px-3 sm:px-6 py-2 sm:py-0 bg-[#162839] text-white">
+        <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+          <h1 className="font-bold text-sm sm:text-lg text-white truncate">JEE Main 2024 - Session 1</h1>
         </div>
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2 px-4 py-2 bg-white/10 rounded-lg">
-            <span className="material-symbols-outlined text-[20px]">timer</span>
-            <span className="font-bold text-xl tracking-wider text-[#e74c3c]">
-              Time Left: {formatTime(timeLeft)}
+        <div className="flex items-center gap-2 sm:gap-4 lg:gap-6 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-1.5 sm:py-2 bg-white/10 rounded-lg">
+            <span className="material-symbols-outlined text-[16px] sm:text-[20px]">timer</span>
+            <span className="font-bold text-sm sm:text-lg lg:text-xl tracking-wider text-[#e74c3c] whitespace-nowrap">
+              <span className="hidden sm:inline">Time Left: </span>{formatTime(timeLeft)}
             </span>
           </div>
-          <div className="flex items-center gap-3 border-l border-white/20 pl-6">
+          <button
+            type="button"
+            onClick={() => setIsPaletteOpen(prev => !prev)}
+            className="lg:hidden flex items-center gap-1 px-2.5 py-1.5 bg-[#006397] hover:bg-[#004e78] text-white rounded-lg text-xs font-bold cursor-pointer shrink-0"
+            aria-label="Toggle Question Palette"
+          >
+            <span className="material-symbols-outlined text-[18px]">grid_view</span>
+            <span className="hidden sm:inline">Palette</span>
+          </button>
+          <div className="hidden md:flex items-center gap-3 border-l border-white/20 pl-4 lg:pl-6">
             <div className="text-right">
-              <p className="text-sm font-bold text-white">{user?.full_name || user?.email?.split('@')[0] || 'Candidate Name'}</p>
+              <p className="text-sm font-bold text-white truncate max-w-[140px]">{user?.full_name || user?.email?.split('@')[0] || 'Candidate Name'}</p>
               <p className="text-xs text-white opacity-80">Roll No: {user?.id?.substring(0, 8).toUpperCase() || 'JEE2024001'}</p>
             </div>
-            <div className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden border border-gray-300">
-              <img className="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBzg4cWNUoKER9Hjt168x5n31uE7HByk3jykb4mj81KsDk17b034T0VWuhKAePBWDJwGxaDzEcxK4bOUxhIsLshOEewTHlsQ9CPpT9q_Dh9O5RktmbxUd0EErB4qjyleqd0b5p-tcjnWVrG7y6uxP3icpt8VApyi4f3EjzyhLQB31yswNn5UR73HckWUmIuuTu0Hd6wgBxAR04GlUkHtso0J53CnayvFqtaRYZGRErCMfuw--rA_7X-7UTUqACK6NsgfaDOg-9A50Wx" alt="Candidate" />
+            <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-slate-200 overflow-hidden border border-gray-300 shrink-0">
+              <img loading="lazy" decoding="async" className="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBzg4cWNUoKER9Hjt168x5n31uE7HByk3jykb4mj81KsDk17b034T0VWuhKAePBWDJwGxaDzEcxK4bOUxhIsLshOEewTHlsQ9CPpT9q_Dh9O5RktmbxUd0EErB4qjyleqd0b5p-tcjnWVrG7y6uxP3icpt8VApyi4f3EjzyhLQB31yswNn5UR73HckWUmIuuTu0Hd6wgBxAR04GlUkHtso0J53CnayvFqtaRYZGRErCMfuw--rA_7X-7UTUqACK6NsgfaDOg-9A50Wx" alt="Candidate" />
             </div>
           </div>
         </div>
       </header>
 
       {/* Main Container */}
-      <div className="flex-1 mt-[64px] mb-12 flex overflow-hidden">
-        
+      <div className="flex-1 mt-[60px] sm:mt-[64px] mb-[52px] sm:mb-12 flex overflow-hidden relative">
+
         {/* Left main content block */}
         <main className="flex-1 flex flex-col overflow-hidden bg-white">
-          
+
           {/* Subject Bar */}
           <div className="bg-white px-6 py-3 flex items-center justify-end border-b border-gray-200 shrink-0">
             <div className="flex items-center gap-2 text-gray-500">
@@ -1158,25 +1165,25 @@ export default function TestConsole() {
           </div>
 
           {/* Question View Area */}
-          <div className="flex-grow overflow-y-auto p-6 md:p-10 bg-white custom-scrollbar">
+          <div className="flex-grow overflow-y-auto p-4 sm:p-6 md:p-10 bg-white custom-scrollbar">
             <div className="max-w-4xl mx-auto">
               <div className="flex items-center justify-between mb-6 border-b-2 border-[#162839] pb-2">
-                <h2 className="text-lg font-bold text-[#162839]">Question No. {currentQ + 1}</h2>
-                <span className="px-3 py-1 bg-gray-100 rounded text-xs font-bold text-gray-600">+4 / -1</span>
+                <h2 className="text-base sm:text-lg font-bold text-[#162839]">Question No. {currentQ + 1}</h2>
+                <span className="px-2.5 sm:px-3 py-1 bg-gray-100 rounded text-xs font-bold text-gray-600">+4 / -1</span>
               </div>
               <div className="space-y-6">
-                <div className="text-base text-gray-800 leading-relaxed font-semibold"><LatexRenderer text={q.text} /></div>
+                <div className="text-sm sm:text-base text-gray-800 leading-relaxed font-semibold overflow-x-auto max-w-full"><LatexRenderer text={q.text} /></div>
                 {q.image_url && (
-                  <div className="p-4 border border-gray-200 rounded-xl bg-gray-50 max-w-md mx-auto">
-                    <img src={q.image_url} alt="Question Asset" className="w-full h-auto rounded-lg object-contain" />
+                  <div className="p-3 sm:p-4 border border-gray-200 rounded-xl bg-gray-50 max-w-md mx-auto">
+                    <img loading="lazy" decoding="async" src={q.image_url} alt="Question Asset" className="w-full h-auto rounded-lg object-contain" />
                   </div>
                 )}
                 {q.sub_text && (
-                  <div className="text-base text-gray-800 leading-relaxed font-semibold">
+                  <div className="text-sm sm:text-base text-gray-800 leading-relaxed font-semibold overflow-x-auto max-w-full">
                     <LatexRenderer text={q.sub_text} />
                   </div>
                 )}
-                
+
                 <div className="grid grid-cols-1 gap-4 mt-8">
                   {!['NUMERICAL', 'INTEGER'].includes((q.question_pattern || q.type || '').toUpperCase()) && Array.isArray(q.options) && q.options.length > 0 ? (
                     q.options.map((opt, i) => {
@@ -1191,24 +1198,23 @@ export default function TestConsole() {
                       const isSelected = answers[currentQ] === optLetter || answers[currentQ] === i || answers[currentQ] === String(i);
 
                       return (
-                        <label key={i} className={`flex flex-col p-4 border rounded-xl cursor-pointer transition-all ${
-                          isSelected 
-                            ? 'bg-[#006397]/10 border-[#006397] ring-1 ring-[#006397]' 
+                        <label key={i} className={`flex flex-col p-4 border rounded-xl cursor-pointer transition-all ${isSelected
+                            ? 'bg-[#006397]/10 border-[#006397] ring-1 ring-[#006397]'
                             : 'border-gray-200 hover:bg-gray-50'
-                        }`}>
+                          }`}>
                           <div className="flex items-center gap-4">
-                            <input 
-                              type="radio" 
-                              className="w-4 h-4 text-[#006397] focus:ring-[#006397] cursor-pointer" 
-                              name={`q-${currentQ}`} 
-                              checked={isSelected} 
-                              onChange={() => setAnswers({...answers, [currentQ]: optLetter})} 
+                            <input
+                              type="radio"
+                              className="w-4 h-4 text-[#006397] focus:ring-[#006397] cursor-pointer"
+                              name={`q-${currentQ}`}
+                              checked={isSelected}
+                              onChange={() => setAnswers({ ...answers, [currentQ]: optLetter })}
                             />
                             <span className="text-sm font-semibold text-gray-800">({optLetter}) <LatexRenderer text={textValue} /></span>
                           </div>
                           {imageUrl && (
                             <div className="ml-8 mt-2 border rounded-lg overflow-hidden bg-white w-fit max-w-full">
-                              <img src={imageUrl} alt={`Option ${i}`} className="max-h-[150px] object-contain p-1" />
+                              <img loading="lazy" decoding="async" src={imageUrl} alt={`Option ${i}`} className="max-h-[150px] object-contain p-1" />
                             </div>
                           )}
                         </label>
@@ -1217,10 +1223,10 @@ export default function TestConsole() {
                   ) : (
                     <div className="max-w-md">
                       <p className="text-xs font-bold uppercase text-gray-400 mb-2">Numerical / Integer Input</p>
-                      <input 
+                      <input
                         type="text"
                         inputMode="decimal"
-                        placeholder="Enter integer, negative, or decimal (e.g. -12, 3.14)..." 
+                        placeholder="Enter integer, negative, or decimal (e.g. -12, 3.14)..."
                         className="w-full p-4 bg-gray-50 border-2 border-gray-200 rounded-xl focus:border-[#006397] focus:outline-none text-xl font-bold text-gray-800 shadow-inner"
                         value={answers[currentQ] || ''}
                         onChange={(e) => {
@@ -1241,37 +1247,59 @@ export default function TestConsole() {
           </div>
 
           {/* Question Action Buttons */}
-          <div className="h-16 bg-white border-t border-gray-200 flex items-center justify-between px-6 shrink-0">
-            <div className="flex gap-3">
-              <button onClick={handleMarkReview} className="px-6 py-2 border-2 border-[#8e44ad] text-[#8e44ad] font-bold rounded-lg hover:bg-[#8e44ad]/5 transition-colors cursor-pointer text-sm">
-                Mark for Review & Next
+          <div className="min-h-[56px] sm:h-16 bg-white border-t border-gray-200 flex flex-wrap items-center justify-between gap-2 px-3 sm:px-6 py-2 sm:py-0 shrink-0">
+            <div className="flex flex-wrap gap-1.5 sm:gap-3">
+              <button onClick={handleMarkReview} className="px-2.5 sm:px-5 lg:px-6 py-1.5 sm:py-2 border-2 border-[#8e44ad] text-[#8e44ad] font-bold rounded-lg hover:bg-[#8e44ad]/5 transition-colors cursor-pointer text-xs sm:text-sm whitespace-nowrap">
+                <span className="hidden sm:inline">Mark for Review & Next</span>
+                <span className="sm:hidden">Review</span>
               </button>
-              <button onClick={handleClear} className="px-6 py-2 text-gray-500 hover:text-red-600 transition-colors font-semibold cursor-pointer text-sm">
-                Clear Response
+              <button onClick={handleClear} className="px-2.5 sm:px-5 lg:px-6 py-1.5 sm:py-2 text-gray-500 hover:text-red-600 transition-colors font-semibold cursor-pointer text-xs sm:text-sm whitespace-nowrap">
+                Clear<span className="hidden sm:inline"> Response</span>
               </button>
             </div>
-            <div className="flex gap-3">
-              <button onClick={goPrev} disabled={currentQ === 0} className="px-6 py-2 bg-gray-100 text-gray-600 font-bold rounded-lg hover:bg-gray-200 disabled:opacity-30 cursor-pointer text-sm">
-                Previous
+            <div className="flex flex-wrap gap-1.5 sm:gap-3 ml-auto">
+              <button onClick={goPrev} disabled={currentQ === 0} className="px-3 sm:px-5 lg:px-6 py-1.5 sm:py-2 bg-gray-100 text-gray-600 font-bold rounded-lg hover:bg-gray-200 disabled:opacity-30 cursor-pointer text-xs sm:text-sm">
+                Prev
               </button>
-              <button onClick={goNext} disabled={currentQ === mockQuestions.length - 1} className="px-6 py-2 bg-gray-100 text-gray-600 font-bold rounded-lg hover:bg-gray-200 disabled:opacity-30 cursor-pointer text-sm">
+              <button onClick={goNext} disabled={currentQ === mockQuestions.length - 1} className="px-3 sm:px-5 lg:px-6 py-1.5 sm:py-2 bg-gray-100 text-gray-600 font-bold rounded-lg hover:bg-gray-200 disabled:opacity-30 cursor-pointer text-xs sm:text-sm">
                 Next
               </button>
-              <button onClick={handleSaveAndNext} className="px-8 py-2 bg-[#006397] text-white font-bold rounded-lg hover:bg-[#004e78] shadow-md transition-all active:scale-95 cursor-pointer text-sm">
+              <button onClick={handleSaveAndNext} className="px-4 sm:px-7 lg:px-8 py-1.5 sm:py-2 bg-[#006397] text-white font-bold rounded-lg hover:bg-[#004e78] shadow-md transition-all active:scale-95 cursor-pointer text-xs sm:text-sm whitespace-nowrap">
                 Save & Next
               </button>
             </div>
           </div>
         </main>
 
-        {/* Right Sidebar */}
-        <aside className="w-[310px] bg-[#f5f3f4] border-l border-gray-200 flex flex-col shrink-0 z-40">
-          
+        {/* Mobile/Tablet Palette Backdrop */}
+        {isPaletteOpen && (
+          <div
+            onClick={() => setIsPaletteOpen(false)}
+            className="fixed inset-0 bg-black/50 z-[55] lg:hidden"
+          />
+        )}
+
+        {/* Right Sidebar (docked on lg+, slide-over drawer on mobile/tablet) */}
+        <aside className={`${isPaletteOpen ? 'fixed top-[60px] sm:top-[64px] bottom-[52px] sm:bottom-12 right-0 flex shadow-2xl' : 'hidden'} lg:static lg:flex w-[min(310px,90vw)] lg:w-[310px] bg-[#f5f3f4] border-l border-gray-200 flex-col shrink-0 z-[60] lg:z-40`}>
+
+          {/* Mobile Drawer Close Bar */}
+          <div className="flex lg:hidden items-center justify-between px-3.5 py-2 bg-[#162839] text-white shrink-0">
+            <span className="text-xs font-bold uppercase tracking-wider">Question Palette</span>
+            <button
+              type="button"
+              onClick={() => setIsPaletteOpen(false)}
+              className="p-1 rounded hover:bg-white/10 cursor-pointer flex items-center justify-center"
+              aria-label="Close Question Palette"
+            >
+              <span className="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </div>
+
           {/* Candidate Profile Snippet */}
           <div className="p-3.5 border-b border-gray-200 bg-[#eeeeee] shrink-0">
             <div className="flex items-center gap-3">
               <div className="w-14 h-16 bg-white border border-gray-300 rounded flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
-                <img className="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDzg4cWNUoKER9Hjt168x5n31uE7HByk3jykb4mj81KsDk17b034T0VWuhKAePBWDJwGxaDzEcxK4bOUxhIsLshOEewTHlsQ9CPpT9q_Dh9O5RktmbxUd0EErB4qjyleqd0b5p-tcjnWVrG7y6uxP3icpt8VApyi4f3EjzyhLQB31yswNn5UR73HckWUmIuuTu0Hd6wgBxAR04GlUkHtso0J53CnayvFqtaRYZGRErCMfuw--rA_7X-7UTUqACK6NsgfaDOg-9A50Wx" alt="Candidate" />
+                <img loading="lazy" decoding="async" className="w-full h-full object-cover" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDzg4cWNUoKER9Hjt168x5n31uE7HByk3jykb4mj81KsDk17b034T0VWuhKAePBWDJwGxaDzEcxK4bOUxhIsLshOEewTHlsQ9CPpT9q_Dh9O5RktmbxUd0EErB4qjyleqd0b5p-tcjnWVrG7y6uxP3icpt8VApyi4f3EjzyhLQB31yswNn5UR73HckWUmIuuTu0Hd6wgBxAR04GlUkHtso0J53CnayvFqtaRYZGRErCMfuw--rA_7X-7UTUqACK6NsgfaDOg-9A50Wx" alt="Candidate" />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-bold text-sm text-[#162839] truncate">{user?.full_name || user?.email?.split('@')[0] || 'Candidate Name'}</p>
@@ -1332,19 +1360,21 @@ export default function TestConsole() {
           <div className="flex-grow overflow-y-auto p-3 custom-scrollbar bg-[#f8f9fa]">
             <div className="grid grid-cols-5 gap-2.5">
               {mockQuestions.map((_, idx) => (
-                <button 
-                  key={idx} 
-                  onClick={() => jumpToQ(idx)} 
-                  className={`relative flex items-center justify-center p-0 cursor-pointer transition-transform hover:scale-110 focus:outline-none ${
-                    idx === currentQ ? 'scale-110 drop-shadow-md z-10 ring-2 ring-[#006397] ring-offset-1 rounded-md' : ''
-                  }`}
+                <button
+                  key={idx}
+                  onClick={() => {
+                    jumpToQ(idx);
+                    setIsPaletteOpen(false);
+                  }}
+                  className={`relative flex items-center justify-center p-0 cursor-pointer transition-transform hover:scale-110 focus:outline-none ${idx === currentQ ? 'scale-110 drop-shadow-md z-10 ring-2 ring-[#006397] ring-offset-1 rounded-md' : ''
+                    }`}
                   title={`Question ${idx + 1} (${(status[idx] || 'NOT_VISITED').replace('_', ' ')})`}
                   aria-label={`Question ${idx + 1}`}
                 >
-                  <QuestionStatusIcon 
-                    status={status[idx]} 
-                    number={idx + 1} 
-                    className="w-10 h-10" 
+                  <QuestionStatusIcon
+                    status={status[idx]}
+                    number={idx + 1}
+                    className="w-10 h-10"
                   />
                 </button>
               ))}
@@ -1353,14 +1383,14 @@ export default function TestConsole() {
 
           {/* Auxiliary action buttons */}
           <div className="p-3 bg-[#e9e8e9] border-t border-gray-200 space-y-2 shrink-0">
-            <button 
+            <button
               onClick={() => setShowQuestionPaper(true)}
               className="w-full py-2 bg-[#006397] text-white font-bold rounded-lg text-xs flex items-center justify-center gap-2 cursor-pointer hover:bg-[#004e78] transition-colors shadow-sm"
             >
               Question Paper
               <span className="material-symbols-outlined text-[16px]">description</span>
             </button>
-            <button 
+            <button
               onClick={() => setShowInstructions(true)}
               className="w-full py-2 border border-gray-300 text-gray-700 font-bold rounded-lg text-xs bg-white cursor-pointer hover:bg-gray-50 transition-colors shadow-sm"
             >
@@ -1371,10 +1401,18 @@ export default function TestConsole() {
       </div>
 
       {/* Footer Submission Bar */}
-      <footer className="fixed bottom-0 left-0 right-0 h-12 bg-white border-t border-gray-200 flex items-center justify-end px-6 z-50">
-        <button 
-          onClick={() => handleSubmit()} 
-          className="px-10 py-1.5 bg-[#2ecc71] hover:bg-[#27ae60] text-white font-bold rounded uppercase tracking-wider text-sm shadow-sm transition-all active:scale-95 cursor-pointer"
+      <footer className="fixed bottom-0 left-0 right-0 min-h-[52px] sm:h-12 bg-white border-t border-gray-200 flex items-center justify-between lg:justify-end gap-2 px-3 sm:px-6 z-50">
+        <button
+          type="button"
+          onClick={() => setIsPaletteOpen(prev => !prev)}
+          className="lg:hidden px-3 py-1.5 border border-gray-300 text-gray-700 font-bold rounded text-xs flex items-center gap-1 cursor-pointer hover:bg-gray-50"
+        >
+          <span className="material-symbols-outlined text-[16px]">grid_view</span>
+          Q{currentQ + 1}/{mockQuestions.length}
+        </button>
+        <button
+          onClick={() => handleSubmit()}
+          className="px-5 sm:px-10 py-1.5 bg-[#2ecc71] hover:bg-[#27ae60] text-white font-bold rounded uppercase tracking-wider text-xs sm:text-sm shadow-sm transition-all active:scale-95 cursor-pointer"
         >
           Submit Exam
         </button>
@@ -1387,14 +1425,14 @@ export default function TestConsole() {
             {/* Modal Header */}
             <div className="px-8 py-5 border-b border-slate-100 flex justify-between items-center bg-[#162839] text-white rounded-t-3xl">
               <h3 className="text-lg font-bold uppercase tracking-wide">Exam Instructions</h3>
-              <button 
-                onClick={() => setShowInstructions(false)} 
+              <button
+                onClick={() => setShowInstructions(false)}
                 className="text-white/80 hover:text-white transition-colors cursor-pointer p-1 rounded hover:bg-white/10 flex items-center justify-center"
               >
                 <span className="material-symbols-outlined text-lg">close</span>
               </button>
             </div>
-            
+
             {/* Modal Body */}
             <div className="p-8 overflow-y-auto space-y-6 text-sm leading-relaxed custom-scrollbar">
               <div>
@@ -1466,10 +1504,10 @@ export default function TestConsole() {
                 </ul>
               </div>
             </div>
-            
+
             {/* Modal Footer */}
             <div className="px-8 py-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-              <button 
+              <button
                 onClick={() => setShowInstructions(false)}
                 className="px-6 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
               >
@@ -1487,14 +1525,14 @@ export default function TestConsole() {
             {/* Modal Header */}
             <div className="px-8 py-5 border-b border-slate-100 flex justify-between items-center bg-[#162839] text-white rounded-t-3xl">
               <h3 className="text-lg font-bold uppercase tracking-wide">Question Paper Preview</h3>
-              <button 
-                onClick={() => setShowQuestionPaper(false)} 
+              <button
+                onClick={() => setShowQuestionPaper(false)}
                 className="text-white/80 hover:text-white transition-colors cursor-pointer p-1 rounded hover:bg-white/10 flex items-center justify-center"
               >
                 <span className="material-symbols-outlined text-lg">close</span>
               </button>
             </div>
-            
+
             {/* Modal Body */}
             <div className="p-8 overflow-y-auto space-y-8 divide-y divide-slate-100 custom-scrollbar">
               {mockQuestions.map((question, index) => (
@@ -1507,14 +1545,14 @@ export default function TestConsole() {
                       Q.{index + 1} ({question.type})
                     </span>
                   </div>
-                  
+
                   <div className="text-sm font-bold text-slate-800 leading-relaxed mb-4">
                     <LatexRenderer text={question.text} />
                   </div>
-                  
+
                   {question.image_url && (
                     <div className="mb-4 p-2 border border-slate-100 rounded-xl bg-slate-50 w-fit max-w-xs">
-                      <img src={question.image_url} alt="Question Asset" className="max-h-[120px] object-contain rounded-lg" />
+                      <img loading="lazy" decoding="async" src={question.image_url} alt="Question Asset" className="max-h-[120px] object-contain rounded-lg" />
                     </div>
                   )}
 
@@ -1527,7 +1565,7 @@ export default function TestConsole() {
                           ? rawText.replace(/^(?:\(?[1-4a-dA-D]\)\s*|(?:\(?[1-4a-dA-D]\)?\.\s+))/, '')
                           : rawText;
                         const optImg = isObject ? opt.image_url : null;
-                        
+
                         return (
                           <div key={oIdx} className="flex flex-col p-3 border border-slate-100 rounded-xl bg-slate-50/50">
                             <div className="flex items-start gap-2">
@@ -1535,7 +1573,7 @@ export default function TestConsole() {
                               <span className="text-slate-700 font-semibold"><LatexRenderer text={textVal} /></span>
                             </div>
                             {optImg && (
-                              <img src={optImg} alt={`Option ${oIdx}`} className="max-h-[80px] object-contain mt-1.5 rounded ml-6 border border-slate-100" />
+                              <img loading="lazy" decoding="async" src={optImg} alt={`Option ${oIdx}`} className="max-h-[80px] object-contain mt-1.5 rounded ml-6 border border-slate-100" />
                             )}
                           </div>
                         );
@@ -1549,10 +1587,10 @@ export default function TestConsole() {
                 </div>
               ))}
             </div>
-            
+
             {/* Modal Footer */}
             <div className="px-8 py-4 border-t border-slate-100 bg-slate-50 flex justify-end">
-              <button 
+              <button
                 onClick={() => setShowQuestionPaper(false)}
                 className="px-6 py-2 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider transition-colors cursor-pointer"
               >

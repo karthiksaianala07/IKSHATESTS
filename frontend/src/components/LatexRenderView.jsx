@@ -161,7 +161,7 @@ export default function LatexRenderer({ text = '', className = '' }) {
           const math = cleanLatexForKatex(rawMath);
           try {
             const html = katex.renderToString(math, { displayMode: true, throwOnError: false });
-            return <div key={index} dangerouslySetInnerHTML={{ __html: html }} className="my-3 overflow-x-auto animate-in fade-in" />;
+            return <div key={index} dangerouslySetInnerHTML={{ __html: html }} className="my-3 overflow-x-auto max-w-full animate-in fade-in" />;
           } catch (e) {
             console.error("KaTeX block math render error:", e);
             return <span key={index}>{part}</span>;
@@ -178,7 +178,7 @@ export default function LatexRenderer({ text = '', className = '' }) {
           }
           try {
             const html = katex.renderToString(math, { displayMode: false, throwOnError: false });
-            return <span key={index} dangerouslySetInnerHTML={{ __html: html }} className="inline-block align-middle mx-1 animate-in fade-in" />;
+            return <span key={index} dangerouslySetInnerHTML={{ __html: html }} className="inline-block align-middle mx-1 max-w-full overflow-x-auto animate-in fade-in" />;
           } catch (e) {
             console.error("KaTeX inline math render error:", e);
             return <span key={index}>{part}</span>;
@@ -197,7 +197,9 @@ export default function LatexRenderer({ text = '', className = '' }) {
                     key={segIdx}
                     src={imgMatch[2]}
                     alt={imgMatch[1] || 'Illustration'}
-                    className="max-h-72 w-auto object-contain rounded-lg border border-slate-700/60 bg-black/20 p-1 my-2 block"
+                    loading="lazy"
+                    decoding="async"
+                    className="max-h-72 w-auto max-w-full object-contain rounded-lg border border-slate-700/60 bg-black/20 p-1 my-2 block"
                   />
                 );
               }
