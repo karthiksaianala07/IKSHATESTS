@@ -42,6 +42,7 @@ export default function AddTestPage() {
   const [newTest, setNewTest] = useState({ title: '', category: 'jee-full', duration_minutes: 180, scheduled_at: '' });
   const [examType, setExamType] = useState('jee');
   const [sectionType, setSectionType] = useState('full');
+  const [testSubject, setTestSubject] = useState('Physics');
   const [testStatus, setTestStatus] = useState('draft'); // 'draft' (staged for proofreading) | 'published'
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState(null);
@@ -698,6 +699,34 @@ export default function AddTestPage() {
     setClassifySource(null);
   };
 
+  const isSubjectWiseTest = sectionType === 'chapter';
+  const subjectOptionsForExam = examType === 'neet'
+    ? ['Physics', 'Chemistry', 'Biology']
+    : ['Physics', 'Chemistry', 'Mathematics'];
+
+  useEffect(() => {
+    if (sectionType !== 'chapter') return;
+    if (!subjectOptionsForExam.includes(testSubject)) {
+      setTestSubject(subjectOptionsForExam[0]);
+      return;
+    }
+    if (selectedSubjectFilter !== testSubject) {
+      setSelectedSubjectFilter(testSubject);
+      setSelectedChapterFilter('All');
+      setSelectedSubtopicFilter('All');
+      setPage(1);
+    }
+    if (manualQuestion.subject !== testSubject) {
+      const defChapter = NCERT_CHAPTERS[testSubject] ? NCERT_CHAPTERS[testSubject][0] : '';
+      setManualQuestion(prev => ({
+        ...prev,
+        subject: testSubject,
+        chapter: defChapter,
+        subtopic: ''
+      }));
+    }
+  }, [sectionType, examType, testSubject]);
+
   useEffect(() => {
     if (!resumeTestId) return;
     let active = true;
@@ -707,16 +736,26 @@ export default function AddTestPage() {
         const t = res.data?.test || res.data;
         const qs = res.data?.questions || t?.questions || [];
         if (active && t) {
+          const cleanCat = (t.category || '').replace('__draft', '').replace('__closed', '');
+          const lowerCat = cleanCat.toLowerCase();
+          const detectedExam = lowerCat.includes('neet') ? 'neet' : 'jee';
+          const detectedSection = lowerCat.includes('chapter') ? 'chapter' : (lowerCat.includes('pyq') ? 'pyq' : 'full');
+
+          setExamType(detectedExam);
+          setSectionType(detectedSection);
+          if (t.subject) setTestSubject(t.subject);
+
           setResumedTestInfo({
             id: t.id || resumeTestId,
             title: t.title || 'Staged Test',
-            category: (t.category || '').replace('__draft', ''),
+            category: cleanCat,
+            subject: t.subject || null,
             existingCount: qs.length
           });
           setNewTest(prev => ({
             ...prev,
             title: t.title || prev.title,
-            category: (t.category || prev.category).replace('__draft', ''),
+            category: cleanCat || prev.category,
             duration_minutes: t.duration_minutes || prev.duration_minutes
           }));
         }
@@ -745,6 +784,23 @@ export default function AddTestPage() {
         };
       });
 
+      // Enforce single-subject rule for Subject-wise Tests
+      if (isSubjectWiseTest && testSubject) {
+        const expected = testSubject.trim().toLowerCase();
+        const badSelected = selectedQuestions.find(q => (q.subject || '').trim().toLowerCase() !== expected);
+        if (badSelected) {
+          setError(`Subject-wise test is locked to "${testSubject}". Remove the "${badSelected.subject || 'Unspecified'}" question from your selection.`);
+          setAdding(false);
+          return;
+        }
+        const badNew = formattedNewQuestions.find(q => (q.subject || '').trim().toLowerCase() !== expected);
+        if (badNew) {
+          setError(`Subject-wise test is locked to "${testSubject}". Found an extracted/manual question for "${badNew.subject || 'Unspecified'}".`);
+          setAdding(false);
+          return;
+        }
+      }
+
       if (isContinuingTest) {
         await axios.post(`${API_URL}/api/admin/tests/${resumeTestId}/questions`, {
           questionIds: selectedQuestions.map(q => q.id),
@@ -764,6 +820,7 @@ export default function AddTestPage() {
         : null;
       const res = await axios.post(`${API_URL}/api/admin/tests`, {
         ...newTest,
+        subject: isSubjectWiseTest ? testSubject : null,
         status: chosenStatus,
         scheduled_at: scheduledAtISO,
         created_by: user?.id,
@@ -961,6 +1018,37 @@ export default function AddTestPage() {
                     </button>
                   ))}
                 </div>
+
+                {sectionType === 'chapter' && (
+                  <div className="pt-2 space-y-2 animate-in fade-in duration-200">
+                    <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sm text-[#1282a2]">menu_book</span>
+                      Select Subject
+                      <span className="ml-1 px-2 py-0.5 bg-[#1282a2]/20 text-[#81c3d7] border border-[#1282a2]/40 text-[9px] font-black rounded uppercase tracking-wide">
+                        Required
+                      </span>
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {subjectOptionsForExam.map(subj => (
+                        <button
+                          key={subj}
+                          type="button"
+                          onClick={() => setTestSubject(subj)}
+                          className={`px-3 py-2.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${
+                            testSubject === subj
+                              ? 'border-[#1282a2] bg-[#1282a2]/20 text-white shadow-sm'
+                              : 'border-[#034078]/40 bg-[#001f54]/40 text-[#fefcfb]/70 hover:border-[#1282a2]/40'
+                          }`}
+                        >
+                          {subj}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-cyan-300/80 font-medium">
+                      Only <strong>{testSubject}</strong> questions will be allowed in this test.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-4">
@@ -1006,7 +1094,7 @@ export default function AddTestPage() {
                     }`}>{examType.toUpperCase()}</span>
                     <span className="material-symbols-outlined text-sm text-[#fefcfb]/50">arrow_forward</span>
                     <span className="px-2.5 py-1 rounded-full text-[11px] font-black border bg-[#001f54] text-[#fefcfb]/80 border-[#034078]/60 uppercase">
-                      {sectionType === 'full' ? 'Full Mock' : sectionType === 'pyq' ? 'PYQ' : 'Subject-wise'}
+                      {sectionType === 'full' ? 'Full Mock' : sectionType === 'pyq' ? 'PYQ' : `Subject-wise · ${testSubject}`}
                     </span>
                   </div>
                   <p className="text-xs font-bold text-white truncate">{newTest.title || <span className="text-[#fefcfb]/40 italic font-normal">Test title will appear here</span>}</p>
@@ -1099,11 +1187,15 @@ export default function AddTestPage() {
                   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 w-full">
                     {/* Subject Dropdown */}
                     <div className="flex flex-col gap-1 min-w-0">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate">Subject</label>
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-[#fefcfb]/60 truncate flex items-center gap-1">
+                        <span>Subject</span>
+                        {isSubjectWiseTest && <span className="text-cyan-400">(Locked)</span>}
+                      </label>
                       <select
-                        value={selectedSubjectFilter}
+                        value={isSubjectWiseTest ? testSubject : selectedSubjectFilter}
+                        disabled={isSubjectWiseTest}
                         onChange={e => handleSubjectChange(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer truncate"
+                        className="w-full px-3 py-2 rounded-xl border border-[#034078]/60 bg-[#001f54] text-white text-xs font-bold focus:outline-none focus:border-[#1282a2] transition-colors cursor-pointer truncate disabled:opacity-70 disabled:cursor-not-allowed"
                       >
                         <option value="All">All Subjects</option>
                         <option value="Physics">Physics</option>
@@ -1413,10 +1505,14 @@ export default function AddTestPage() {
                   
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4">
                     <div className="space-y-1">
-                      <label className="text-xs font-bold uppercase text-[#fefcfb]/70">Subject</label>
+                      <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1">
+                        <span>Subject</span>
+                        {isSubjectWiseTest && <span className="text-[10px] text-cyan-400">(Locked)</span>}
+                      </label>
                       <select 
-                        className="w-full p-2.5 rounded-lg border border-[#034078]/60 bg-[#001f54] text-white text-sm font-bold focus:border-[#1282a2] focus:outline-none cursor-pointer"
-                        value={manualQuestion.subject}
+                        className="w-full p-2.5 rounded-lg border border-[#034078]/60 bg-[#001f54] text-white text-sm font-bold focus:border-[#1282a2] focus:outline-none cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+                        value={isSubjectWiseTest ? testSubject : manualQuestion.subject}
+                        disabled={isSubjectWiseTest}
                         onChange={e => {
                           const sub = e.target.value;
                           const defChapter = NCERT_CHAPTERS[sub] ? NCERT_CHAPTERS[sub][0] : '';
@@ -1986,6 +2082,37 @@ export default function AddTestPage() {
                     </div>
                   ))}
                 </div>
+
+                {sectionType === 'chapter' && (
+                  <div className="pt-2 space-y-2 animate-in fade-in duration-200">
+                    <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sm text-[#1282a2]">menu_book</span>
+                      Select Subject
+                      <span className="ml-1 px-2 py-0.5 bg-[#1282a2]/20 text-[#81c3d7] border border-[#1282a2]/40 text-[9px] font-black rounded uppercase tracking-wide">
+                        Required
+                      </span>
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {subjectOptionsForExam.map(subj => (
+                        <button
+                          key={subj}
+                          type="button"
+                          onClick={() => setTestSubject(subj)}
+                          className={`px-3 py-2.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${
+                            testSubject === subj
+                              ? 'border-[#1282a2] bg-[#1282a2]/20 text-white shadow-sm'
+                              : 'border-[#034078]/40 bg-[#001f54]/40 text-[#fefcfb]/70 hover:border-[#1282a2]/40'
+                          }`}
+                        >
+                          {subj}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[11px] text-cyan-300/80 font-medium">
+                      Only <strong>{testSubject}</strong> questions will be allowed in this test.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </section>

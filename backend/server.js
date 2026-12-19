@@ -3482,9 +3482,44 @@ Return ONLY a valid JSON object matching this schema (do not include markdown fo
 });
 
 // 7.8 Add test (Admin only, bypasses RLS)
+const testSubjectsFilePath = path.join(__dirname, 'test_subjects.json');
+
+function getStoredTestSubjects() {
+  return readJsonFileSafe(testSubjectsFilePath, {});
+}
+
+function saveStoredTestSubjects(map) {
+  writeJsonFileSafe(testSubjectsFilePath, map);
+}
+
+async function validateSubjectWiseQuestions(targetSubject, questionIds = [], newQuestions = []) {
+  if (!targetSubject) return null;
+  const expected = String(targetSubject).trim().toLowerCase();
+
+  if (Array.isArray(newQuestions) && newQuestions.length > 0) {
+    const badNew = newQuestions.find(q => String(q?.subject || '').trim().toLowerCase() !== expected);
+    if (badNew) {
+      return `Subject-wise test is locked to "${targetSubject}". Found a question with subject "${badNew.subject || 'Unspecified'}".`;
+    }
+  }
+
+  if (Array.isArray(questionIds) && questionIds.length > 0) {
+    const { data: qRows, error } = await supabaseAdmin
+      .from('questions')
+      .select('id, subject')
+      .in('id', questionIds);
+    if (error) throw error;
+    const badExisting = (qRows || []).find(q => String(q.subject || '').trim().toLowerCase() !== expected);
+    if (badExisting) {
+      return `Subject-wise test is locked to "${targetSubject}". Selected Question Bank item belongs to "${badExisting.subject || 'Unspecified'}".`;
+    }
+  }
+  return null;
+}
+
 app.post('/api/admin/tests', async (req, res) => {
   try {
-    const { title, category, duration_minutes, scheduled_at, created_by, questionIds, newQuestions, status } = req.body;
+    const { title, category, duration_minutes, scheduled_at, created_by, questionIds, newQuestions, status, subject } = req.body;
     if (!title || !category) {
       return res.status(400).json({ error: "Title and category are required." });
     }
@@ -3493,6 +3528,15 @@ app.post('/api/admin/tests', async (req, res) => {
     const isDraft = status === 'draft' || status === 'staged' || status === undefined;
     const baseCat = category.replace('__draft', '');
     const effectiveCategory = isDraft ? `${baseCat}__draft` : baseCat;
+    const isSubjectWise = baseCat.toLowerCase().includes('chapter');
+    const resolvedSubject = isSubjectWise && subject ? String(subject).trim() : null;
+
+    if (resolvedSubject) {
+      const subjectErr = await validateSubjectWiseQuestions(resolvedSubject, questionIds, newQuestions);
+      if (subjectErr) {
+        return res.status(400).json({ error: subjectErr });
+      }
+    }
 
     let testPayload = {
       title,
@@ -3500,7 +3544,8 @@ app.post('/api/admin/tests', async (req, res) => {
       duration_minutes: duration_minutes ? parseInt(duration_minutes) : 180,
       scheduled_at: scheduled_at || null,
       created_by: created_by || null,
-      status: isDraft ? 'draft' : 'published'
+      status: isDraft ? 'draft' : 'published',
+      ...(resolvedSubject ? { subject: resolvedSubject } : {})
     };
 
     let { data, error } = await supabaseAdmin
@@ -3509,17 +3554,23 @@ app.post('/api/admin/tests', async (req, res) => {
       .select()
       .single();
 
-    if (error && (error.code === '42703' || error.message?.includes('status'))) {
-      console.warn("[ADD_TEST_WARNING] 'status' column not found in 'tests' table. Using category tag fallback for draft staging...");
-      const { status: _, ...payloadWithoutStatus } = testPayload;
+    if (error && (error.code === '42703' || error.message?.includes('status') || error.message?.includes('subject'))) {
+      console.warn("[ADD_TEST_WARNING] Optional column not found in 'tests' table. Retrying with fallback...");
+      const { status: _, subject: __, ...minimalPayload } = testPayload;
       const { data: fbData, error: fbError } = await supabaseAdmin
         .from('tests')
-        .insert(payloadWithoutStatus)
+        .insert(minimalPayload)
         .select()
         .single();
       if (fbError) throw fbError;
       data = fbData;
       error = null;
+    }
+
+    if (data && resolvedSubject) {
+      const map = getStoredTestSubjects();
+      map[String(data.id)] = resolvedSubject;
+      saveStoredTestSubjects(map);
     }
 
     if (error) {
@@ -3589,6 +3640,7 @@ app.post('/api/admin/tests', async (req, res) => {
     const finalData = {
       ...data,
       category: cleanCat,
+      subject: data.subject || resolvedSubject || null,
       status: isDraft ? 'draft' : 'published'
     };
 
@@ -3618,7 +3670,7 @@ app.delete('/api/admin/tests/:id', async (req, res) => {
 app.patch('/api/admin/tests/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { category, title, duration_minutes, scheduled_at, status } = req.body;
+    const { category, title, duration_minutes, scheduled_at, status, subject } = req.body;
 
     // Fetch existing test to determine current category and draft state
     const { data: currentTest, error: curErr } = await supabaseAdmin
@@ -3628,15 +3680,23 @@ app.patch('/api/admin/tests/:id', async (req, res) => {
       .single();
     if (curErr) throw curErr;
 
-    const baseCategory = (category || currentTest.category || '').replace('__draft', '');
+    const baseCategory = (category || currentTest.category || '').replace('__draft', '').replace('__closed', '');
     const isDraft = status !== undefined ? (status === 'draft' || status === 'staged') : (currentTest.status === 'draft' || currentTest.category?.includes('__draft'));
-    const effectiveCategory = isDraft ? `${baseCategory}__draft` : baseCategory;
+    const isClosed = !isDraft && (currentTest.status === 'closed' || currentTest.category?.includes('__closed'));
+    let effectiveCategory = isDraft ? `${baseCategory}__draft` : baseCategory;
+    if (isClosed) effectiveCategory = `${baseCategory}__closed`;
+
+    const isSubjectWise = baseCategory.toLowerCase().includes('chapter');
+    const resolvedSubject = isSubjectWise
+      ? (subject !== undefined ? (subject ? String(subject).trim() : null) : (currentTest.subject || getStoredTestSubjects()[String(currentTest.id)] || null))
+      : null;
 
     const updates = { category: effectiveCategory };
     if (title) updates.title = title;
-    if (duration_minutes) updates.duration_minutes = duration_minutes;
+    if (duration_minutes) updates.duration_minutes = parseInt(duration_minutes, 10) || duration_minutes;
     if (scheduled_at !== undefined) updates.scheduled_at = scheduled_at || null;
     if (status !== undefined) updates.status = isDraft ? 'draft' : 'published';
+    if (subject !== undefined || !isSubjectWise) updates.subject = resolvedSubject;
 
     let { data, error } = await supabaseAdmin
       .from('tests')
@@ -3645,11 +3705,11 @@ app.patch('/api/admin/tests/:id', async (req, res) => {
       .select()
       .single();
 
-    if (error && (error.code === '42703' || error.message?.includes('status'))) {
-      const { status: _, ...updatesWithoutStatus } = updates;
+    if (error && (error.code === '42703' || error.message?.includes('status') || error.message?.includes('subject'))) {
+      const { status: _, subject: __, ...minimalUpdates } = updates;
       const { data: fbData, error: fbErr } = await supabaseAdmin
         .from('tests')
-        .update(updatesWithoutStatus)
+        .update(minimalUpdates)
         .eq('id', id)
         .select()
         .single();
@@ -3660,13 +3720,19 @@ app.patch('/api/admin/tests/:id', async (req, res) => {
 
     if (error) throw error;
 
-    const cleanCat = (data.category || '').replace('__draft', '');
+    const subjMap = getStoredTestSubjects();
+    if (resolvedSubject) subjMap[String(data.id)] = resolvedSubject;
+    else delete subjMap[String(data.id)];
+    saveStoredTestSubjects(subjMap);
+
+    const cleanCat = (data.category || '').replace('__draft', '').replace('__closed', '');
     res.json({
       success: true,
       test: {
         ...data,
         category: cleanCat,
-        status: isDraft ? 'draft' : 'published'
+        subject: data.subject || resolvedSubject || null,
+        status: isClosed ? 'closed' : (isDraft ? 'draft' : 'published')
       }
     });
   } catch (err) {
@@ -3683,12 +3749,24 @@ app.post('/api/admin/tests/:id/questions', async (req, res) => {
 
     const { data: existingTest, error: testErr } = await supabaseAdmin
       .from('tests')
-      .select('id, title')
+      .select('*')
       .eq('id', id)
       .single();
 
     if (testErr || !existingTest) {
       return res.status(404).json({ error: 'Target test not found.' });
+    }
+
+    const isSubjectWise = (existingTest.category || '').toLowerCase().includes('chapter');
+    const targetSubject = isSubjectWise
+      ? (existingTest.subject || getStoredTestSubjects()[String(existingTest.id)] || null)
+      : null;
+
+    if (targetSubject) {
+      const subjectErr = await validateSubjectWiseQuestions(targetSubject, questionIds, newQuestions);
+      if (subjectErr) {
+        return res.status(400).json({ error: subjectErr });
+      }
     }
 
     let addedCount = 0;
@@ -4277,9 +4355,14 @@ app.get('/api/admin/tests/:id/full', async (req, res) => {
     const isDraft = (test.status === 'draft') || (test.category && test.category.includes('__draft'));
     const isClosed = !isDraft && ((test.status === 'closed') || (test.category && test.category.includes('__closed')));
     const cleanCategory = (test.category || '').replace('__draft', '').replace('__closed', '');
+    const isSubjectWise = cleanCategory.toLowerCase().includes('chapter');
+    const resolvedSubject = isSubjectWise
+      ? (test.subject || getStoredTestSubjects()[String(test.id)] || null)
+      : null;
     const normalizedTest = {
       ...test,
       category: cleanCategory,
+      subject: resolvedSubject,
       status: isClosed ? 'closed' : (isDraft ? 'draft' : (test.status || 'published')),
       is_closed: isClosed
     };

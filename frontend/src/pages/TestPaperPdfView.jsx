@@ -29,7 +29,14 @@ export default function TestPaperPdfView() {
 
   // Paper Details Edit State
   const [showEditPaperModal, setShowEditPaperModal] = useState(false);
-  const [paperEditData, setPaperEditData] = useState({ title: '', duration_minutes: 180, category: '' });
+  const [paperEditData, setPaperEditData] = useState({
+    title: '',
+    duration_minutes: 180,
+    examType: 'jee',
+    sectionType: 'full',
+    subject: 'Physics',
+    scheduled_at: ''
+  });
   const [savingPaper, setSavingPaper] = useState(false);
 
   // Question Edit Modal State
@@ -275,12 +282,30 @@ export default function TestPaperPdfView() {
   };
 
   // ── Paper Details Edit Handler ──
+  const toLocalDateTimeInput = (isoVal) => {
+    if (!isoVal) return '';
+    const d = new Date(isoVal);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const parsePaperMetaFromTest = (t) => {
+    const cleanCat = (t?.category || '').replace('__draft', '').replace('__closed', '').toLowerCase();
+    const examType = cleanCat.includes('neet') ? 'neet' : 'jee';
+    const sectionType = cleanCat.includes('chapter') ? 'chapter' : (cleanCat.includes('pyq') ? 'pyq' : 'full');
+    return {
+      title: t?.title || '',
+      duration_minutes: t?.duration_minutes || 180,
+      examType,
+      sectionType,
+      subject: t?.subject || 'Physics',
+      scheduled_at: toLocalDateTimeInput(t?.scheduled_at)
+    };
+  };
+
   const handleOpenEditPaper = () => {
-    setPaperEditData({
-      title: test?.title || '',
-      duration_minutes: test?.duration_minutes || 180,
-      category: (test?.category || '').replace('__draft', '')
-    });
+    setPaperEditData(parsePaperMetaFromTest(test));
     setShowEditPaperModal(true);
   };
 
@@ -293,10 +318,18 @@ export default function TestPaperPdfView() {
     setSavingPaper(true);
     setActionError(null);
     try {
+      const nextCategory = `${paperEditData.examType}-${paperEditData.sectionType}`;
+      const nextSubject = paperEditData.sectionType === 'chapter' ? paperEditData.subject : null;
+      const scheduledAtISO = paperEditData.scheduled_at
+        ? new Date(paperEditData.scheduled_at).toISOString()
+        : null;
+
       const updates = {
         title: paperEditData.title.trim(),
-        duration_minutes: parseInt(paperEditData.duration_minutes) || 180,
-        category: paperEditData.category.trim()
+        duration_minutes: parseInt(paperEditData.duration_minutes, 10) || 180,
+        category: nextCategory,
+        subject: nextSubject,
+        scheduled_at: scheduledAtISO
       };
 
       const res = await axios.patch(`${API_URL}/api/admin/tests/${test.id}`, updates);
@@ -318,10 +351,14 @@ export default function TestPaperPdfView() {
   };
 
   const handleClosePaperModal = () => {
+    const initial = parsePaperMetaFromTest(test);
     const isDirty = (
-      paperEditData.title !== (test?.title || '') ||
-      parseInt(paperEditData.duration_minutes) !== (test?.duration_minutes || 180) ||
-      paperEditData.category !== (test?.category || '').replace('__draft', '')
+      paperEditData.title !== initial.title ||
+      parseInt(paperEditData.duration_minutes, 10) !== parseInt(initial.duration_minutes, 10) ||
+      paperEditData.examType !== initial.examType ||
+      paperEditData.sectionType !== initial.sectionType ||
+      paperEditData.subject !== initial.subject ||
+      paperEditData.scheduled_at !== initial.scheduled_at
     );
     if (isDirty) {
       if (!window.confirm("You have unsaved changes to the paper specifications. Discard and close?")) {
@@ -1263,14 +1300,14 @@ export default function TestPaperPdfView() {
         </footer>
       </div>
 
-      {/* ── MODAL 1: Edit Paper Specifications (Title, Duration, Category) ── */}
+      {/* ── MODAL 1: Edit Paper Specifications (Full Blueprint Editor) ── */}
       {showEditPaperModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-[#0a1128] border border-[#034078] rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200 overflow-y-auto">
+          <div className="bg-[#060913] border border-[#034078] rounded-2xl w-full max-w-3xl shadow-2xl overflow-hidden flex flex-col my-auto">
             <div className="px-6 py-4 bg-[#001f54]/60 border-b border-[#034078] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <span className="material-symbols-outlined text-[#1282a2] text-2xl">edit_document</span>
-                <h3 className="font-bold text-white text-base">Edit Paper Specifications</h3>
+                <h3 className="font-bold text-white text-base">Edit Test Details</h3>
               </div>
               <button
                 type="button"
@@ -1281,48 +1318,185 @@ export default function TestPaperPdfView() {
               </button>
             </div>
 
-            <form onSubmit={handleSavePaperDetails} className="p-6 space-y-4 text-white">
-              <div>
-                <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
-                  Test Paper Title
+            <form onSubmit={handleSavePaperDetails} className="p-6 space-y-6 text-white max-h-[82vh] overflow-y-auto">
+              {/* Test Title */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase text-[#fefcfb]/70 block">
+                  Test Title
                 </label>
                 <input
                   type="text"
                   value={paperEditData.title}
                   onChange={e => setPaperEditData({ ...paperEditData, title: e.target.value })}
-                  placeholder="e.g. JEE Main Full Syllabus Mock Test - 01"
+                  placeholder="e.g. JEE Full Mock Paper — April 2026"
                   required
-                  className="w-full px-3.5 py-2.5 bg-[#001f54]/50 border border-[#034078] rounded-xl text-sm text-white focus:outline-none focus:border-[#1282a2]"
+                  className="w-full p-3.5 rounded-xl border border-[#034078]/60 bg-[#001f54]/50 text-white placeholder-[#fefcfb]/30 text-sm font-medium focus:outline-none focus:border-[#1282a2] transition-colors"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
-                    Duration (Minutes)
-                  </label>
-                  <input
-                    type="number"
-                    value={paperEditData.duration_minutes}
-                    onChange={e => setPaperEditData({ ...paperEditData, duration_minutes: e.target.value })}
-                    min="10"
-                    max="600"
-                    required
-                    className="w-full px-3.5 py-2.5 bg-[#001f54]/50 border border-[#034078] rounded-xl text-sm text-white focus:outline-none focus:border-[#1282a2]"
-                  />
+              {/* Exam Type */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-sm">school</span>
+                  Exam Type
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[
+                    { id: 'jee',  label: 'JEE',  sub: 'IIT JEE Mains & Advanced', color: 'border-red-500/70 bg-red-950/40 text-red-300 shadow-md shadow-red-950/40', dot: 'bg-red-500' },
+                    { id: 'neet', label: 'NEET', sub: 'NEET UG Medical Entrance',  color: 'border-[#1282a2] bg-[#1282a2]/20 text-[#1282a2] shadow-md shadow-[#1282a2]/20', dot: 'bg-[#1282a2]' },
+                  ].map(exam => (
+                    <button
+                      key={exam.id}
+                      type="button"
+                      onClick={() => {
+                        const allowed = exam.id === 'neet' ? ['Physics', 'Chemistry', 'Biology'] : ['Physics', 'Chemistry', 'Mathematics'];
+                        setPaperEditData(prev => ({
+                          ...prev,
+                          examType: exam.id,
+                          subject: allowed.includes(prev.subject) ? prev.subject : allowed[0]
+                        }));
+                      }}
+                      className={`flex items-center gap-4 p-4 rounded-xl border-2 transition-all cursor-pointer text-left ${
+                        paperEditData.examType === exam.id
+                          ? exam.color
+                          : 'border-[#034078]/40 bg-[#001f54]/40 hover:border-[#1282a2]/40 text-[#fefcfb]/70'
+                      }`}
+                    >
+                      <div className={`w-4 h-4 rounded-full flex-shrink-0 ${paperEditData.examType === exam.id ? exam.dot : 'bg-[#034078]'}`} />
+                      <div className="flex-1">
+                        <span className="font-black text-base block">{exam.label}</span>
+                        <span className="text-[11px] font-medium opacity-70">{exam.sub}</span>
+                      </div>
+                      {paperEditData.examType === exam.id && <span className="material-symbols-outlined text-lg">check_circle</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Section + Duration/Schedule/Preview */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sm">layers</span>
+                      Section
+                    </label>
+                    <div className="flex flex-col gap-2">
+                      {[
+                        { id: 'full',    label: 'Full-Length Mocks',    icon: 'assignment' },
+                        { id: 'pyq',     label: 'Previous Year Papers', icon: 'history_edu' },
+                        { id: 'chapter', label: 'Subject-wise Tests',   icon: paperEditData.examType === 'neet' ? 'biotech' : 'category' },
+                      ].map(sec => (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => setPaperEditData(prev => ({ ...prev, sectionType: sec.id }))}
+                          className={`flex items-center gap-3 px-4 py-3.5 rounded-xl border-2 transition-all cursor-pointer text-left ${
+                            paperEditData.sectionType === sec.id
+                              ? 'border-[#1282a2] bg-[#1282a2]/15 text-[#1282a2] shadow-sm'
+                              : 'border-[#034078]/40 bg-[#001f54]/40 hover:border-[#1282a2]/40 text-[#fefcfb]/70'
+                          }`}
+                        >
+                          <span className={`material-symbols-outlined text-xl ${paperEditData.sectionType === sec.id ? 'text-[#1282a2]' : 'text-[#fefcfb]/60'}`}>{sec.icon}</span>
+                          <span className="font-bold text-sm">{sec.label}</span>
+                          {paperEditData.sectionType === sec.id && <span className="material-symbols-outlined text-sm ml-auto text-[#1282a2]">check_circle</span>}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {paperEditData.sectionType === 'chapter' && (
+                    <div className="pt-1 space-y-2">
+                      <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-sm text-[#1282a2]">menu_book</span>
+                        Select Subject
+                        <span className="ml-1 px-2 py-0.5 bg-[#1282a2]/20 text-[#81c3d7] border border-[#1282a2]/40 text-[9px] font-black rounded uppercase tracking-wide">
+                          Required
+                        </span>
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(paperEditData.examType === 'neet'
+                          ? ['Physics', 'Chemistry', 'Biology']
+                          : ['Physics', 'Chemistry', 'Mathematics']
+                        ).map(subj => (
+                          <button
+                            key={subj}
+                            type="button"
+                            onClick={() => setPaperEditData(prev => ({ ...prev, subject: subj }))}
+                            className={`px-3 py-2.5 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${
+                              paperEditData.subject === subj
+                                ? 'border-[#1282a2] bg-[#1282a2]/20 text-white shadow-sm'
+                                : 'border-[#034078]/40 bg-[#001f54]/40 text-[#fefcfb]/70 hover:border-[#1282a2]/40'
+                            }`}
+                          >
+                            {subj}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-cyan-300/80 font-medium">
+                        Only <strong>{paperEditData.subject}</strong> questions are allowed in this test.
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-300 uppercase tracking-wider block mb-1.5">
-                    Category / Exam Target
-                  </label>
-                  <input
-                    type="text"
-                    value={paperEditData.category}
-                    onChange={e => setPaperEditData({ ...paperEditData, category: e.target.value })}
-                    placeholder="e.g. JEE Main, NEET"
-                    className="w-full px-3.5 py-2.5 bg-[#001f54]/50 border border-[#034078] rounded-xl text-sm text-white focus:outline-none focus:border-[#1282a2]"
-                  />
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sm">schedule</span>
+                      Duration (Minutes)
+                    </label>
+                    <input
+                      type="number"
+                      value={paperEditData.duration_minutes}
+                      onChange={e => setPaperEditData({ ...paperEditData, duration_minutes: e.target.value })}
+                      min="1"
+                      max="600"
+                      required
+                      className="w-full p-3 rounded-xl border border-[#034078]/60 bg-[#001f54]/50 text-white text-sm font-medium focus:outline-none focus:border-[#1282a2]"
+                    />
+                    <p className="text-xs text-[#fefcfb]/50 font-medium">Hint: JEE = 180 mins · NEET = 180 mins</p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-bold uppercase text-[#fefcfb]/70 flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-sm">event</span>
+                      Schedule Date &amp; Time
+                      <span className="ml-1 px-2 py-0.5 bg-amber-950/60 text-amber-300 border border-amber-800/40 text-[9px] font-black rounded uppercase tracking-wide">Optional</span>
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={paperEditData.scheduled_at}
+                      onChange={e => setPaperEditData({ ...paperEditData, scheduled_at: e.target.value })}
+                      className="w-full p-3 rounded-xl border border-[#034078]/60 bg-[#001f54]/50 text-white text-sm font-medium focus:outline-none focus:border-[#1282a2] [color-scheme:dark]"
+                    />
+                    <p className="text-xs text-[#fefcfb]/50 font-medium">
+                      If set, students cannot start this exam until this exact date &amp; time. Leave blank to make the exam immediately available.
+                    </p>
+                  </div>
+
+                  <div className="p-4 bg-[#001f54]/60 border border-[#034078]/40 rounded-xl">
+                    <p className="text-[10px] text-[#1282a2] font-black uppercase tracking-widest mb-3">Live Preview</p>
+                    <div className="flex items-center gap-2 flex-wrap mb-2">
+                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-black border uppercase ${
+                        paperEditData.examType === 'jee' ? 'bg-red-950/60 text-red-300 border-red-800/60' : 'bg-[#034078]/60 text-[#1282a2] border-[#1282a2]/40'
+                      }`}>{paperEditData.examType.toUpperCase()}</span>
+                      <span className="material-symbols-outlined text-sm text-[#fefcfb]/50">arrow_forward</span>
+                      <span className="px-2.5 py-1 rounded-full text-[11px] font-black border bg-[#001f54] text-[#fefcfb]/80 border-[#034078]/60 uppercase">
+                        {paperEditData.sectionType === 'full'
+                          ? 'Full Mock'
+                          : paperEditData.sectionType === 'pyq'
+                          ? 'PYQ'
+                          : `Subject-wise · ${paperEditData.subject}`}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-white truncate">
+                      {paperEditData.title || <span className="text-[#fefcfb]/40 italic font-normal">Test title will appear here</span>}
+                    </p>
+                    <p className="text-[10px] text-[#fefcfb]/60 mt-1">
+                      {paperEditData.duration_minutes} mins · {questions.length} questions staged
+                    </p>
+                  </div>
                 </div>
               </div>
 
@@ -1345,7 +1519,7 @@ export default function TestPaperPdfView() {
                       <span>Saving...</span>
                     </>
                   ) : (
-                    <span>Save Specifications</span>
+                    <span>Save Details</span>
                   )}
                 </button>
               </div>
@@ -1389,7 +1563,8 @@ export default function TestPaperPdfView() {
                 <div>
                   <label className="text-[10px] font-bold uppercase text-[#fefcfb]/70 mb-1 block">Subject</label>
                   <select
-                    value={editFormData.subject}
+                    value={((test?.category || '').toLowerCase().includes('chapter') && test?.subject) ? test.subject : editFormData.subject}
+                    disabled={Boolean((test?.category || '').toLowerCase().includes('chapter') && test?.subject)}
                     onChange={e => {
                       const sub = e.target.value;
                       const defChapter = NCERT_CHAPTERS[sub] ? NCERT_CHAPTERS[sub][0] : '';
@@ -1400,7 +1575,7 @@ export default function TestPaperPdfView() {
                         subtopic: ''
                       });
                     }}
-                    className="w-full p-2 text-xs border border-[#034078] bg-[#001f54] text-white rounded-lg cursor-pointer"
+                    className="w-full p-2 text-xs border border-[#034078] bg-[#001f54] text-white rounded-lg cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
                   >
                     <option value="Physics">Physics</option>
                     <option value="Chemistry">Chemistry</option>
