@@ -393,7 +393,7 @@ function AppContent() {
       <header className="md:hidden fixed top-3 left-3 right-3 z-[60] select-none">
         <div className="flex items-center justify-between bg-[#001f54]/95 border border-[#034078]/50 backdrop-blur-2xl shadow-2xl rounded-2xl px-4 py-2.5">
           <Link to="/" onClick={() => setIsMobileMenuOpen(false)} className="flex items-center gap-2">
-            <Logo className="h-7 w-auto" />
+            <Logo className="h-8 w-auto" />
           </Link>
           
           <button
