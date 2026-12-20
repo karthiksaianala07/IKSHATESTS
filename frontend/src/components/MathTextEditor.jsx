@@ -46,7 +46,12 @@ function renderAtomHtml(latex) {
   }
   clean = clean
     .replace(/\\begin\{align\*?\}/g, '\\begin{aligned}')
-    .replace(/\\end\{align\*?\}/g, '\\end{aligned}');
+    .replace(/\\end\{align\*?\}/g, '\\end{aligned}')
+    .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}')
+    .replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}')
+    .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\./g, '\\begin{bmatrix}$1\\end{bmatrix}')
+    .replace(/\\left\|\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{vmatrix}$1\\end{vmatrix}')
+    .replace(/\\left\\\{\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{Bmatrix}$1\\end{Bmatrix}');
 
   const displayLatex =
     clean.startsWith('\\displaystyle') || clean.startsWith('\\textstyle')

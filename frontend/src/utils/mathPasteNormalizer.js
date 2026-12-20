@@ -310,16 +310,45 @@ export function convertMathMlNodeToLatex(node) {
 
     // ── DELIMITERS & BRACKETS (MathML & Word OMML) ──
     case 'mfenced': {
-      const open = node.getAttribute('open') ?? '(';
-      const close = node.getAttribute('close') ?? ')';
+      const MIRROR_CLOSE = { '(': ')', '[': ']', '{': '}', '|': '|', '‖': '‖', '⟨': '⟩', '⌈': '⌉', '⌊': '⌋' };
+      const rawOpen = node.getAttribute('open');
+      const rawClose = node.getAttribute('close');
+      const open = rawOpen !== null ? rawOpen : '(';
+      const close = rawClose !== null ? rawClose : (open && MIRROR_CLOSE[open] ? MIRROR_CLOSE[open] : ')');
       const inner = getAllChildrenLatex();
-      const openTex = open ? `\\left${open}` : '';
-      const closeTex = close ? `\\right${close}` : '';
+      const formatDelim = (chr) => {
+        if (!chr || chr === '') return '.';
+        if (chr === '{' || chr === '}') return `\\${chr}`;
+        if (chr === '[' || chr === ']' || chr === '(' || chr === ')' || chr === '|') return chr;
+        if (chr === '‖' || chr === '||') return '\\|';
+        if (chr === '⟨' || chr === '〈') return '\\langle';
+        if (chr === '⟩' || chr === '〉') return '\\rangle';
+        if (chr === '⌈') return '\\lceil';
+        if (chr === '⌉') return '\\rceil';
+        if (chr === '⌊') return '\\lfloor';
+        if (chr === '⌋') return '\\rfloor';
+        return chr;
+      };
+      const trimmedInner = inner.trim();
+      const matrixMatch = trimmedInner.match(/^\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}$/);
+      if (matrixMatch) {
+        if (open === '[' && (close === ']' || !close)) return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
+        if (open === '(' && (close === ')' || !close)) return `\\begin{pmatrix} ${matrixMatch[1].trim()} \\end{pmatrix}`;
+        if (open === '|' && (close === '|' || !close)) return `\\begin{vmatrix} ${matrixMatch[1].trim()} \\end{vmatrix}`;
+        if ((open === '‖' || open === '||') && (close === '‖' || close === '||' || !close)) return `\\begin{Vmatrix} ${matrixMatch[1].trim()} \\end{Vmatrix}`;
+        if (open === '{' && (close === '}' || !close)) return `\\begin{Bmatrix} ${matrixMatch[1].trim()} \\end{Bmatrix}`;
+      }
+      const openTex = `\\left${formatDelim(open)}`;
+      const closeTex = `\\right${formatDelim(close)}`;
       return `${openTex} ${inner} ${closeTex}`;
     }
     case 'd': {
       // Word OMML Delimiter (<m:d><m:dPr><m:begChr m:val="(" /><m:endChr m:val=")" /><m:sepChr m:val="," /></m:dPr><m:e>...</m:e></m:d>)
+      const MIRROR_CLOSE = { '(': ')', '[': ']', '{': '}', '|': '|', '‖': '‖', '⟨': '⟩', '⌈': '⌉', '⌊': '⌋' };
+      const MIRROR_OPEN = { ')': '(', ']': '[', '}': '{', '|': '|', '‖': '‖', '⟩': '⟨', '⌉': '⌈', '⌋': '⌊' };
       const dPr = findChildByTag('dpr');
+      let hasBegAttr = false;
+      let hasEndAttr = false;
       let begChr = '(';
       let endChr = ')';
       let sepChr = ',';
@@ -334,9 +363,31 @@ export function convertMathMlNodeToLatex(node) {
         const s = dPrChildren.find(
           (c) => (c.localName || c.nodeName || '').toLowerCase().replace(/^[a-z0-9]+:/i, '') === 'sepchr'
         );
-        if (b) begChr = getAttrVal(b, 'val') || '(';
-        if (e) endChr = getAttrVal(e, 'val') || ')';
-        if (s) sepChr = getAttrVal(s, 'val') || ',';
+        if (b) {
+          const val = getAttrVal(b, 'val');
+          if (val !== null && val !== undefined) {
+            begChr = val;
+            hasBegAttr = true;
+          }
+        }
+        if (e) {
+          const val = getAttrVal(e, 'val');
+          if (val !== null && val !== undefined) {
+            endChr = val;
+            hasEndAttr = true;
+          }
+        }
+        if (s) {
+          const val = getAttrVal(s, 'val');
+          if (val !== null && val !== undefined && val !== '') sepChr = val;
+        }
+      }
+
+      // If only one delimiter attribute was specified, mirror it instead of silently defaulting to '(' or ')'
+      if (hasBegAttr && !hasEndAttr) {
+        endChr = MIRROR_CLOSE[begChr] ?? (begChr === '' ? '' : ')');
+      } else if (!hasBegAttr && hasEndAttr) {
+        begChr = MIRROR_OPEN[endChr] ?? (endChr === '' ? '' : '(');
       }
 
       // Collect all <m:e> children inside delimiter
@@ -349,18 +400,36 @@ export function convertMathMlNodeToLatex(node) {
         inner = eNode ? convertMathMlNodeToLatex(eNode) : '';
       }
 
-      const formatDelim = (chr, isLeft) => {
+      // Convert bracketed matrices directly to canonical environments (bmatrix, pmatrix, vmatrix, Vmatrix, Bmatrix)
+      const trimmedInner = inner.trim();
+      const matrixMatch = trimmedInner.match(/^\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}$/);
+      if (matrixMatch) {
+        if (begChr === '[' && (endChr === ']' || endChr === '' || endChr === ')')) return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
+        if (begChr === '(' && endChr === ']') return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
+        if (begChr === '(' && endChr === ')') return `\\begin{pmatrix} ${matrixMatch[1].trim()} \\end{pmatrix}`;
+        if (begChr === '|' && (endChr === '|' || endChr === '')) return `\\begin{vmatrix} ${matrixMatch[1].trim()} \\end{vmatrix}`;
+        if ((begChr === '‖' || begChr === '||') && (endChr === '‖' || endChr === '||' || endChr === '')) return `\\begin{Vmatrix} ${matrixMatch[1].trim()} \\end{Vmatrix}`;
+        if (begChr === '{' && (endChr === '}' || endChr === '')) return `\\begin{Bmatrix} ${matrixMatch[1].trim()} \\end{Bmatrix}`;
+      }
+
+      const formatDelim = (chr) => {
         if (!chr || chr === '') return '.';
         if (chr === '{' || chr === '}') return `\\${chr}`;
         if (chr === '[' || chr === ']' || chr === '(' || chr === ')' || chr === '|') return chr;
         if (chr === '‖' || chr === '||') return '\\|';
+        if (chr === '⟨' || chr === '〈') return '\\langle';
+        if (chr === '⟩' || chr === '〉') return '\\rangle';
+        if (chr === '⌈') return '\\lceil';
+        if (chr === '⌉') return '\\rceil';
+        if (chr === '⌊') return '\\lfloor';
+        if (chr === '⌋') return '\\rfloor';
         return chr;
       };
 
-      const leftDelim = formatDelim(begChr, true);
-      const rightDelim = formatDelim(endChr, false);
-      if (begChr === '(' && endChr === ')' && inner.trim().startsWith('\\binom{')) {
-        return inner.trim();
+      const leftDelim = formatDelim(begChr);
+      const rightDelim = formatDelim(endChr);
+      if (begChr === '(' && endChr === ')' && trimmedInner.startsWith('\\binom{')) {
+        return trimmedInner;
       }
       return `\\left${leftDelim} ${inner} \\right${rightDelim}`;
     }

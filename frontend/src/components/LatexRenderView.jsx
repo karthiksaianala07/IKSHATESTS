@@ -139,6 +139,12 @@ function cleanLatexForKatex(latex) {
   // KaTeX supports 'aligned' instead of top-level 'align'
   cleaned = cleaned.replace(/\\begin\{align\*?\}/g, '\\begin{aligned}');
   cleaned = cleaned.replace(/\\end\{align\*?\}/g, '\\end{aligned}');
+  // Repair mismatched matrix delimiters caused by earlier Word OMML import bug (e.g. \left[\begin{matrix}...\end{matrix}\right))
+  cleaned = cleaned.replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}');
+  cleaned = cleaned.replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}');
+  cleaned = cleaned.replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\./g, '\\begin{bmatrix}$1\\end{bmatrix}');
+  cleaned = cleaned.replace(/\\left\|\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{vmatrix}$1\\end{vmatrix}');
+  cleaned = cleaned.replace(/\\left\\\{\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{Bmatrix}$1\\end{Bmatrix}');
   // Ensure math function operators have leading backslash: lim_{...} -> \lim_{...}
   cleaned = cleaned.replace(/(?<!\\)\b(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)\b(?=\s*[_^(])/g, '\\$1');
   return cleaned;

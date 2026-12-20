@@ -19,7 +19,10 @@ const MATHTYPE_CATEGORIES = {
     { label: 'Vector Arrow', latex: '\\vec{v}', template: '\\vec{}', displayMath: '\\vec{v}' },
     { label: 'Unit Vector Hat', latex: '\\hat{i}', template: '\\hat{}', displayMath: '\\hat{i}' },
     { label: 'Overbar', latex: '\\bar{x}', template: '\\bar{}', displayMath: '\\bar{x}' },
-    { label: '2x2 Matrix', latex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', template: '\\begin{pmatrix}  &  \\\\  &  \\end{pmatrix}', displayMath: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' }
+    { label: '2x2 Matrix [ ]', latex: '\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}', template: '\\begin{bmatrix}  &  \\\\  &  \\end{bmatrix}', displayMath: '\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}' },
+    { label: '2x2 Matrix ( )', latex: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}', template: '\\begin{pmatrix}  &  \\\\  &  \\end{pmatrix}', displayMath: '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' },
+    { label: '3x3 Matrix [ ]', latex: '\\begin{bmatrix} a & b & c \\\\ d & e & f \\\\ g & h & i \\end{bmatrix}', template: '\\begin{bmatrix}  &  &  \\\\  &  &  \\\\  &  &  \\end{bmatrix}', displayMath: '\\begin{bmatrix} a & b & c \\\\ d & e & f \\\\ g & h & i \\end{bmatrix}' },
+    { label: 'Determinant | |', latex: '\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}', template: '\\begin{vmatrix}  &  \\\\  &  \\end{vmatrix}', displayMath: '\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}' }
   ],
   Calculus: [
     { label: 'Derivative', latex: '\\frac{d}{dx}', template: '\\frac{d}{dx}', displayMath: '\\frac{d}{dx}' },

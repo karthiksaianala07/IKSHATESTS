@@ -145,6 +145,7 @@ export default function MathTypeVisualBuilder({ isOpen, onClose, onInsert, initi
   const [vectorSlots, setVectorSlots] = useState({ type: 'vec', sym: 'v' });
   const [bracketSlots, setBracketSlots] = useState({ type: 'round', content: '\\frac{a}{b}' });
   const [matrixDim, setMatrixDim] = useState('2x2');
+  const [matrixBracket, setMatrixBracket] = useState('bmatrix');
   const [matrixCells, setMatrixCells] = useState([
     ['a', 'b'],
     ['c', 'd']
@@ -201,7 +202,7 @@ export default function MathTypeVisualBuilder({ isOpen, onClose, onInsert, initi
         return `\\left( ${bracketSlots.content || 'x'} \\right)`;
       case 'matrix':
         const rows = matrixCells.map(row => row.join(' & ')).join(' \\\\ ');
-        return `\\begin{pmatrix} ${rows} \\end{pmatrix}`;
+        return `\\begin{${matrixBracket}} ${rows} \\end{${matrixBracket}}`;
       case 'nuclear':
         return `_{${nuclearSlots.atomic || 'Z'}}^{${nuclearSlots.mass || 'A'}}\\text{${nuclearSlots.element || 'X'}}`;
       default:
@@ -768,7 +769,7 @@ export default function MathTypeVisualBuilder({ isOpen, onClose, onInsert, initi
                 {/* 10. Matrix */}
                 {activeTemplate === 'matrix' && (
                   <div className="space-y-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <label className="text-xs font-bold text-slate-300">Dimensions:</label>
                       {['2x2', '3x3', '1x3', '3x1'].map((dim) => (
                         <button
@@ -782,6 +783,29 @@ export default function MathTypeVisualBuilder({ isOpen, onClose, onInsert, initi
                           }`}
                         >
                           {dim}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="text-xs font-bold text-slate-300">Brackets:</label>
+                      {[
+                        { id: 'bmatrix', label: '[ ] Square' },
+                        { id: 'pmatrix', label: '( ) Round' },
+                        { id: 'vmatrix', label: '| | Det' },
+                        { id: 'Bmatrix', label: '{ } Curly' }
+                      ].map((brk) => (
+                        <button
+                          key={brk.id}
+                          type="button"
+                          onClick={() => setMatrixBracket(brk.id)}
+                          className={`px-2.5 py-1 rounded text-xs font-bold border transition-all cursor-pointer ${
+                            matrixBracket === brk.id
+                              ? 'bg-[#1282a2] border-[#1282a2] text-white'
+                              : 'bg-[#001433] border-[#034078] text-slate-300'
+                          }`}
+                        >
+                          {brk.label}
                         </button>
                       ))}
                     </div>
