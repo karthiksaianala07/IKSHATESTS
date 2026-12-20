@@ -256,23 +256,9 @@ export default function MathTextEditor({
     latestValueRef.current = value;
   }, [value]);
 
-  // Sync value to math-field if in option mode
-  useEffect(() => {
-    if (mode === 'option' && mathfieldRef.current) {
-      const cleanIncoming = stripDisplayStyle(value || '');
-      const currentVal = stripDisplayStyle(
-        mathfieldRef.current.getValue?.('latex') || mathfieldRef.current.value || ''
-      );
-      if (cleanIncoming !== optionLastEmittedRef.current && cleanIncoming !== currentVal) {
-        optionLastEmittedRef.current = cleanIncoming;
-        mathfieldRef.current.setValue(withDisplayStyle(cleanIncoming), { format: 'latex' });
-      }
-    }
-  }, [value, mode]);
-
   // Sync external `value` changes into the contentEditable box without disrupting active typing cursor
   useEffect(() => {
-    if (mode !== 'rich' || viewSource || !editorRef.current) return;
+    if (viewSource || !editorRef.current) return;
     if (value !== lastSerializedRef.current) {
       lastSerializedRef.current = value;
       populateElementFromValue(editorRef.current, value || '');
@@ -764,22 +750,6 @@ export default function MathTextEditor({
   }, [emitDomChange]);
 
   const handleInsert = useCallback(({ latex, isTemplate, symbol }) => {
-    if (mode === 'option') {
-      const mf = mathfieldRef.current;
-      if (mf) {
-        mf.focus();
-        if (typeof mf.insert === 'function') {
-          mf.insert(latex, {
-            mode: 'math',
-            selectionMode: isTemplate ? 'placeholder' : 'after',
-            format: 'latex'
-          });
-          mf.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      }
-      return;
-    }
-
     if (!viewSource && editingAtomElRef.current && inlineMathEditorRef.current) {
       const mf = inlineMathEditorRef.current;
       mf.focus();
@@ -838,19 +808,6 @@ export default function MathTextEditor({
   }, [mode, viewSource, onChange, emitDomChange, insertNormalizedAtCaret]);
 
   const handleRibbonAction = useCallback((action) => {
-    if (mode === 'option') {
-      const mf = mathfieldRef.current;
-      if (!mf) return;
-      if (action === 'clear') {
-        mf.setValue('');
-        optionLastEmittedRef.current = '';
-        onChange('');
-      } else if (action === 'undo' && typeof mf.executeCommand === 'function') {
-        mf.executeCommand(['undo']);
-      }
-      return;
-    }
-
     if (action === 'clear') {
       if (editorRef.current) editorRef.current.innerHTML = '';
       editingAtomElRef.current = null;
@@ -880,71 +837,13 @@ export default function MathTextEditor({
     `}</style>
   );
 
-  if (mode === 'option') {
-    return (
-      <div
-        className={`w-full min-w-0 max-w-full overflow-hidden relative flex items-center rounded-lg transition-colors duration-150 border ${isFocused
-          ? 'border-[#1282a2] ring-1 ring-[#1282a2] bg-[#001f54]/90'
-          : 'border-[#034078]/60 hover:border-[#1282a2]/50 bg-[#001f54]/70'
-          }`}
-        style={{ minHeight }}
-        onFocus={() => setIsFocused(true)}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) {
-            setIsFocused(false);
-          }
-        }}
-      >
-        {mathLiveCleanStyles}
-
-        {isTranscribing && (
-          <div className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] text-amber-300 font-mono flex items-center gap-1 animate-pulse bg-amber-950/90 rounded border border-amber-500/30 z-10 pointer-events-none shadow">
-            <span className="material-symbols-outlined text-xs">auto_awesome</span>
-            Resolving...
-          </div>
-        )}
-
-        <div className="w-full min-w-0 px-2 py-0.5 overflow-x-auto">
-          <math-field
-            ref={mathfieldRef}
-            style={{
-              display: 'block',
-              width: '100%',
-              maxWidth: '100%',
-              minHeight: '34px',
-              padding: '4px 6px',
-              color: '#ffffff',
-              fontSize: '1rem',
-              outline: 'none',
-              border: 'none',
-              background: 'transparent',
-              overflowX: 'auto',
-              overflowY: 'hidden'
-            }}
-            onInput={(e) => {
-              const raw = e.target.getValue ? e.target.getValue('latex') : e.target.value;
-              const clean = stripDisplayStyle(raw || '');
-              optionLastEmittedRef.current = clean;
-              onChange(clean);
-            }}
-            onPaste={handleOptionPaste}
-          />
-        </div>
-
-        {!value && !isFocused && (
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 pointer-events-none italic">
-            {placeholder}
-          </span>
-        )}
-      </div>
-    );
-  }
-
+  // Unified WYSIWYG mixed text + inline KaTeX math editor for both Question Text and Options
+  const isOptionMode = mode === 'option';
   const isEmpty = !value || value.trim().length === 0;
 
   return (
     <div
-      className={`w-full flex flex-col rounded-xl border transition-all duration-200 ${isFocused || editingMathLatex !== null
+      className={`w-full min-w-0 max-w-full overflow-hidden flex flex-col transition-all duration-200 border ${isOptionMode ? 'rounded-lg' : 'rounded-xl'} ${isFocused || editingMathLatex !== null
         ? 'border-[#1282a2] ring-1 ring-[#1282a2] bg-[#001f54]/85 shadow-lg'
         : 'border-[#034078]/60 hover:border-[#1282a2]/50 bg-[#001f54]/60'
         }`}
@@ -957,37 +856,45 @@ export default function MathTextEditor({
     >
       {mathLiveCleanStyles}
 
-      <div className="flex flex-col">
-        {label && (
-          <div className="px-3 pt-2.5 pb-1 flex items-center justify-between text-xs font-bold uppercase text-[#fefcfb]/70 border-b border-[#034078]/30">
-            <span className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#1282a2]"></span>
-              {label}
-              {isTranscribing && (
-                <span className="text-[10px] text-amber-300 font-mono flex items-center gap-1 animate-pulse ml-2">
-                  <span className="material-symbols-outlined text-xs">auto_awesome</span>
-                  Transcribing Formula Image...
-                </span>
-              )}
-            </span>
-            <button
-              type="button"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setViewSource(!viewSource)}
-              className="text-[10px] text-[#1282a2] hover:text-white lowercase font-mono cursor-pointer transition-colors"
-            >
-              {viewSource ? 'visual text mode' : 'view raw latex'}
-            </button>
+      {!isOptionMode && (
+        <div className="flex flex-col">
+          {label && (
+            <div className="px-3 pt-2.5 pb-1 flex items-center justify-between text-xs font-bold uppercase text-[#fefcfb]/70 border-b border-[#034078]/30">
+              <span className="flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#1282a2]"></span>
+                {label}
+                {isTranscribing && (
+                  <span className="text-[10px] text-amber-300 font-mono flex items-center gap-1 animate-pulse ml-2">
+                    <span className="material-symbols-outlined text-xs">auto_awesome</span>
+                    Transcribing Formula Image...
+                  </span>
+                )}
+              </span>
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setViewSource(!viewSource)}
+                className="text-[10px] text-[#1282a2] hover:text-white lowercase font-mono cursor-pointer transition-colors"
+              >
+                {viewSource ? 'visual text mode' : 'view raw latex'}
+              </button>
+            </div>
+          )}
+
+          <DockedMathRibbon
+            onInsert={handleInsert}
+            onAction={handleRibbonAction}
+          />
+        </div>
+      )}
+
+      <div className={`relative min-w-0 ${isOptionMode ? 'px-2.5 py-1.5' : 'p-3'}`}>
+        {isOptionMode && isTranscribing && (
+          <div className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] text-amber-300 font-mono flex items-center gap-1 animate-pulse bg-amber-950/90 rounded border border-amber-500/30 z-10 pointer-events-none shadow">
+            <span className="material-symbols-outlined text-xs">auto_awesome</span>
+            Resolving...
           </div>
         )}
-
-        <DockedMathRibbon
-          onInsert={handleInsert}
-          onAction={handleRibbonAction}
-        />
-      </div>
-
-      <div className="relative p-3">
         {viewSource ? (
           <textarea
             ref={rawTextareaRef}
@@ -999,9 +906,9 @@ export default function MathTextEditor({
             className="w-full bg-slate-950/60 p-2.5 rounded-lg border border-[#034078]/50 text-white font-mono text-xs focus:outline-none focus:border-[#1282a2] resize-y leading-relaxed"
           />
         ) : (
-          <div className="relative">
+          <div className="relative min-w-0">
             {isEmpty && !isFocused && (
-              <div className="absolute top-0 left-0 text-sm text-slate-400 pointer-events-none select-none">
+              <div className={`absolute top-0 left-0 text-slate-400 pointer-events-none select-none ${isOptionMode ? 'text-xs italic' : 'text-sm'}`}>
                 {placeholder}
               </div>
             )}
@@ -1014,8 +921,8 @@ export default function MathTextEditor({
               onKeyUp={saveSelection}
               onMouseUp={saveSelection}
               onPaste={handleVisualEditorPaste}
-              style={{ minHeight }}
-              className="w-full bg-transparent text-white text-sm focus:outline-none leading-loose whitespace-pre-wrap break-words"
+              style={{ minHeight: isOptionMode ? '28px' : minHeight }}
+              className={`w-full min-w-0 bg-transparent text-white text-sm focus:outline-none whitespace-pre-wrap break-words ${isOptionMode ? 'leading-relaxed' : 'leading-loose'}`}
             />
           </div>
         )}
