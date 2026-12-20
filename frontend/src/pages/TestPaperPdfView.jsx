@@ -1795,17 +1795,17 @@ export default function TestPaperPdfView() {
                     {editFormData.options.map((opt, oIdx) => (
                       <div
                         key={oIdx}
-                        className={`p-3 rounded-xl border transition-all ${
+                        className={`p-3 rounded-xl border transition-all min-w-0 overflow-hidden ${
                           activeEditOptionIndex === oIdx
                             ? 'border-[#1282a2] bg-[#001f54]/70 shadow-md'
                             : 'border-[#034078]/60 bg-[#001f54]/30'
                         }`}
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <span className="w-6 h-6 rounded-md bg-[#1282a2]/20 border border-[#1282a2]/40 text-cyan-300 font-bold text-xs flex items-center justify-center shrink-0">
                             {String.fromCharCode(65 + oIdx)}
                           </span>
-                          <div className="flex-1">
+                          <div className="flex-1 min-w-0 overflow-hidden">
                             <SmartMathInput
                               mode="option"
                               placeholder={`Option ${String.fromCharCode(65 + oIdx)} value...`}

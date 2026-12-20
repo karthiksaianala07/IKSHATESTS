@@ -882,7 +882,7 @@ export default function MathTextEditor({
   if (mode === 'option') {
     return (
       <div
-        className={`w-full relative flex items-center rounded-lg transition-colors duration-150 border ${isFocused
+        className={`w-full min-w-0 max-w-full overflow-hidden relative flex items-center rounded-lg transition-colors duration-150 border ${isFocused
           ? 'border-[#1282a2] ring-1 ring-[#1282a2] bg-[#001f54]/90'
           : 'border-[#034078]/60 hover:border-[#1282a2]/50 bg-[#001f54]/70'
           }`}
@@ -903,19 +903,22 @@ export default function MathTextEditor({
           </div>
         )}
 
-        <div className="w-full px-2 py-0.5">
+        <div className="w-full min-w-0 px-2 py-0.5 overflow-x-auto">
           <math-field
             ref={mathfieldRef}
             style={{
               display: 'block',
               width: '100%',
+              maxWidth: '100%',
               minHeight: '34px',
               padding: '4px 6px',
               color: '#ffffff',
               fontSize: '1rem',
               outline: 'none',
               border: 'none',
-              background: 'transparent'
+              background: 'transparent',
+              overflowX: 'auto',
+              overflowY: 'hidden'
             }}
             onInput={(e) => {
               const raw = e.target.getValue ? e.target.getValue('latex') : e.target.value;
