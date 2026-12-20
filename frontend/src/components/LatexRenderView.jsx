@@ -139,6 +139,8 @@ function cleanLatexForKatex(latex) {
   // KaTeX supports 'aligned' instead of top-level 'align'
   cleaned = cleaned.replace(/\\begin\{align\*?\}/g, '\\begin{aligned}');
   cleaned = cleaned.replace(/\\end\{align\*?\}/g, '\\end{aligned}');
+  // Strip empty subscripts/superscripts from Word OMML imports (e.g. SO_{2}_{} -> SO_{2}, Mn^{2+}^{} -> Mn^{2+})
+  cleaned = cleaned.replace(/[_^]\{\s*\}/g, '');
   // Repair mismatched matrix delimiters caused by earlier Word OMML import bug (e.g. \left[\begin{matrix}...\end{matrix}\right))
   cleaned = cleaned.replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}');
   cleaned = cleaned.replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}');

@@ -193,40 +193,55 @@ export function convertMathMlNodeToLatex(node) {
     // ── SUPERSCRIPTS & SUBSCRIPTS (MathML & Word OMML) ──
     case 'msup': {
       const base = getChildLatex(0);
-      const sup = getChildLatex(1);
+      const sup = getChildLatex(1).trim();
+      if (!sup) return base;
       return `${base}^{${sup}}`;
     }
     case 'ssup': {
       // Word OMML Superscript (<m:sSup><m:e>...</m:e><m:sup>...</m:sup></m:sSup>)
       const baseNode = findChildByTag('e') || children[0];
       const supNode = findChildByTag('sup') || children[1];
-      return `${convertMathMlNodeToLatex(baseNode)}^{${convertMathMlNodeToLatex(supNode)}}`;
+      const base = convertMathMlNodeToLatex(baseNode);
+      const sup = supNode ? convertMathMlNodeToLatex(supNode).trim() : '';
+      if (!sup) return base;
+      return `${base}^{${sup}}`;
     }
 
     case 'msub': {
       const base = getChildLatex(0);
-      const sub = getChildLatex(1);
+      const sub = getChildLatex(1).trim();
+      if (!sub) return base;
       return `${base}_{${sub}}`;
     }
     case 'ssub': {
       // Word OMML Subscript (<m:sSub><m:e>...</m:e><m:sub>...</m:sub></m:sSub>)
       const baseNode = findChildByTag('e') || children[0];
       const subNode = findChildByTag('sub') || children[1];
-      return `${convertMathMlNodeToLatex(baseNode)}_{${convertMathMlNodeToLatex(subNode)}}`;
+      const base = convertMathMlNodeToLatex(baseNode);
+      const sub = subNode ? convertMathMlNodeToLatex(subNode).trim() : '';
+      if (!sub) return base;
+      return `${base}_{${sub}}`;
     }
 
     case 'msubsup': {
       const base = getChildLatex(0);
-      const sub = getChildLatex(1);
-      const sup = getChildLatex(2);
-      return `${base}_{${sub}}^{${sup}}`;
+      const sub = getChildLatex(1).trim();
+      const sup = getChildLatex(2).trim();
+      const subStr = sub ? `_{${sub}}` : '';
+      const supStr = sup ? `^{${sup}}` : '';
+      return `${base}${subStr}${supStr}`;
     }
     case 'ssubsup': {
       // Word OMML SubSup (<m:sSubSup><m:e>...</m:e><m:sub>...</m:sub><m:sup>...</m:sup></m:sSubSup>)
       const baseNode = findChildByTag('e') || children[0];
       const subNode = findChildByTag('sub');
       const supNode = findChildByTag('sup');
-      return `${convertMathMlNodeToLatex(baseNode)}_{${convertMathMlNodeToLatex(subNode)}}^{${convertMathMlNodeToLatex(supNode)}}`;
+      const base = convertMathMlNodeToLatex(baseNode);
+      const sub = subNode ? convertMathMlNodeToLatex(subNode).trim() : '';
+      const sup = supNode ? convertMathMlNodeToLatex(supNode).trim() : '';
+      const subStr = sub ? `_{${sub}}` : '';
+      const supStr = sup ? `^{${sup}}` : '';
+      return `${base}${subStr}${supStr}`;
     }
 
     case 'spre': {
@@ -234,9 +249,12 @@ export function convertMathMlNodeToLatex(node) {
       const subNode = findChildByTag('sub');
       const supNode = findChildByTag('sup');
       const eNode = findChildByTag('e') || children[children.length - 1];
-      const subStr = subNode ? `_{${convertMathMlNodeToLatex(subNode)}}` : '';
-      const supStr = supNode ? `^{${convertMathMlNodeToLatex(supNode)}}` : '';
+      const sub = subNode ? convertMathMlNodeToLatex(subNode).trim() : '';
+      const sup = supNode ? convertMathMlNodeToLatex(supNode).trim() : '';
+      const subStr = sub ? `_{${sub}}` : '';
+      const supStr = sup ? `^{${sup}}` : '';
       const baseStr = eNode ? convertMathMlNodeToLatex(eNode) : '';
+      if (!subStr && !supStr) return baseStr;
       return `{}${subStr}${supStr} ${baseStr}`.trim();
     }
 
