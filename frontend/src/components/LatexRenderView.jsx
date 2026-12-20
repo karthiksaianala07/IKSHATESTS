@@ -161,7 +161,7 @@ export default function LatexRenderer({ text = '', className = '' }) {
           const math = cleanLatexForKatex(rawMath);
           try {
             const html = katex.renderToString(math, { displayMode: true, throwOnError: false });
-            return <div key={index} dangerouslySetInnerHTML={{ __html: html }} className="my-3 overflow-x-auto max-w-full animate-in fade-in" />;
+            return <div key={index} dangerouslySetInnerHTML={{ __html: html }} className="my-3 py-1 overflow-x-auto overflow-y-hidden max-w-full animate-in fade-in" />;
           } catch (e) {
             console.error("KaTeX block math render error:", e);
             return <span key={index}>{part}</span>;
@@ -178,7 +178,7 @@ export default function LatexRenderer({ text = '', className = '' }) {
           }
           try {
             const html = katex.renderToString(math, { displayMode: false, throwOnError: false });
-            return <span key={index} dangerouslySetInnerHTML={{ __html: html }} className="inline-block align-middle mx-1 max-w-full overflow-x-auto animate-in fade-in" />;
+            return <span key={index} dangerouslySetInnerHTML={{ __html: html }} className="inline-block align-middle mx-1 animate-in fade-in" />;
           } catch (e) {
             console.error("KaTeX inline math render error:", e);
             return <span key={index}>{part}</span>;
