@@ -4240,6 +4240,135 @@ app.post('/api/admin/tests/:id/unpublish', async (req, res) => {
   }
 });
 
+// 7.10d Manually regrade all existing submissions for a test against current answer keys
+app.post('/api/admin/tests/:id/regrade', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const { data: testRow, error: tErr } = await supabaseAdmin
+      .from('tests')
+      .select('id, title')
+      .eq('id', id)
+      .single();
+    if (tErr) throw tErr;
+
+    // Fetch questions in the exact same order used by GET /api/tests/:id and analytics
+    const { data: qRows, error: qErr } = await supabaseAdmin
+      .from('questions')
+      .select('*')
+      .eq('test_id', id)
+      .order('created_at', { ascending: true });
+    if (qErr) throw qErr;
+    const qList = qRows || [];
+
+    const { data: subRows, error: sErr } = await supabaseAdmin
+      .from('submissions')
+      .select('*')
+      .eq('test_id', id);
+    if (sErr) throw sErr;
+    const submissions = subRows || [];
+
+    if (submissions.length === 0) {
+      return res.json({
+        success: true,
+        totalSubmissions: 0,
+        updatedCount: 0,
+        unchangedCount: 0,
+        message: `No submissions found for "${testRow.title}".`
+      });
+    }
+
+    let updatedCount = 0;
+    let unchangedCount = 0;
+    const changes = [];
+
+    for (const sub of submissions) {
+      const responses = sub.answers?.responses || {};
+      let correctCount = 0;
+      let wrongCount = 0;
+      let skippedCount = 0;
+      let score = 0;
+
+      qList.forEach((q, qIdx) => {
+        const resp = responses[String(qIdx)] !== undefined ? responses[String(qIdx)] : responses[q.id];
+        if (resp !== undefined && resp !== null && String(resp).trim() !== '') {
+          if (checkAnswerServer(resp, q)) {
+            correctCount += 1;
+            score += 4;
+          } else {
+            wrongCount += 1;
+            score -= 1;
+          }
+        } else {
+          skippedCount += 1;
+        }
+      });
+
+      const changed =
+        sub.score !== score ||
+        sub.correct_count !== correctCount ||
+        sub.wrong_count !== wrongCount ||
+        sub.skipped_count !== skippedCount;
+
+      if (changed) {
+        const { error: updErr } = await supabaseAdmin
+          .from('submissions')
+          .update({
+            score,
+            correct_count: correctCount,
+            wrong_count: wrongCount,
+            skipped_count: skippedCount
+          })
+          .eq('id', sub.id);
+        if (updErr) throw updErr;
+        updatedCount += 1;
+        changes.push({
+          submissionId: sub.id,
+          userId: sub.user_id,
+          oldScore: sub.score,
+          newScore: score
+        });
+      } else {
+        unchangedCount += 1;
+      }
+    }
+
+    await recordAuditLog({
+      actorId: req.headers['x-actor-id'] || null,
+      actorEmail: req.headers['x-actor-email'] || null,
+      actorName: req.headers['x-actor-name'] || null,
+      actorRole: req.headers['x-actor-role'] || 'admin',
+      action: 'REGRADE_SUBMISSIONS',
+      method: 'POST',
+      reqPath: req.originalUrl,
+      statusCode: 200,
+      entityType: 'test',
+      entityId: id,
+      details: {
+        testTitle: testRow.title,
+        totalSubmissions: submissions.length,
+        updatedCount,
+        unchangedCount
+      },
+      ip: req.ip || req.headers['x-forwarded-for'] || null
+    });
+
+    res.json({
+      success: true,
+      totalSubmissions: submissions.length,
+      updatedCount,
+      unchangedCount,
+      changes,
+      message: updatedCount > 0
+        ? `Regraded ${submissions.length} submission(s): ${updatedCount} updated, ${unchangedCount} unchanged.`
+        : `Regraded ${submissions.length} submission(s): all scores already match the current answer key.`
+    });
+  } catch (err) {
+    console.error("[REGRADE_TEST_ERROR]", err.message);
+    res.status(500).json({ error: err.message || "Failed to regrade test submissions" });
+  }
+});
+
 // 7.11 Migrate legacy JEE/NEET categories → jee-full/neet-full (one-time fix)
 app.post('/api/admin/migrate-categories', async (req, res) => {
   try {

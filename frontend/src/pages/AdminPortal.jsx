@@ -628,6 +628,18 @@ export default function AdminPortal() {
     }
   };
 
+  const handleRegradeTest = async (test) => {
+    if (!window.confirm(`Recalculate all already-submitted student scores for "${test.title}" using the current answer key?`)) {
+      return;
+    }
+    try {
+      const res = await axios.post(`${API_URL}/api/admin/tests/${test.id}/regrade`);
+      alert(res.data?.message || 'Submitted results regraded successfully!');
+    } catch (err) {
+      alert(err.response?.data?.error || err.message || 'Failed to regrade test submissions.');
+    }
+  };
+
   const fetchAdminTests = async () => {
     setLoadingAdminTests(true);
     try {
@@ -2012,6 +2024,18 @@ export default function AdminPortal() {
                                                     {isClosed ? 'lock_open' : 'block'}
                                                   </span>
                                                   <span>{isClosed ? 'Reopen Attempts' : 'Stop Attempts'}</span>
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  role="menuitem"
+                                                  onClick={() => {
+                                                    setOpenTestActionMenuId(null);
+                                                    handleRegradeTest(test);
+                                                  }}
+                                                  className="w-full px-3.5 py-2.5 text-left text-xs font-bold text-cyan-300 hover:bg-cyan-500/15 flex items-center gap-2.5 transition-colors cursor-pointer bg-transparent border-none"
+                                                >
+                                                  <span className="material-symbols-outlined text-base">grading</span>
+                                                  <span>Regrade Results</span>
                                                 </button>
                                                 <button
                                                   type="button"

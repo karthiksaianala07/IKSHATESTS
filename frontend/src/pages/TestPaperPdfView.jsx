@@ -62,6 +62,8 @@ export default function TestPaperPdfView() {
     explanation: ''
   });
   const [savingQuestion, setSavingQuestion] = useState(false);
+  const [regrading, setRegrading] = useState(false);
+  const [answerKeyChanged, setAnswerKeyChanged] = useState(false);
   const [activeEditOptionIndex, setActiveEditOptionIndex] = useState(0);
   const [activeEditField, setActiveEditField] = useState('text'); // 'text' | 'sub_text' | 'explanation' | 'option'
   const [editImgUploading, setEditImgUploading] = useState(false);
@@ -547,10 +549,21 @@ export default function TestPaperPdfView() {
         updatedQ = data;
       }
 
+      const prevAns = String(editingQuestion.correct_answer ?? '').trim();
+      const nextAns = String(payload.correct_answer ?? '').trim();
+      const prevPat = String(editingQuestion.question_pattern || editingQuestion.type || 'MCQ').toUpperCase();
+      const nextPat = String(qPat || 'MCQ').toUpperCase();
+      const keyChanged = prevAns !== nextAns || prevPat !== nextPat;
+
       setQuestions(prev => prev.map(q => q.id === editingQuestion.id ? { ...q, ...payload, ...updatedQ } : q));
       setEditingQuestion(null);
-      setActionSuccess("Question successfully updated! Proofreading view refreshed.");
-      setTimeout(() => setActionSuccess(null), 5000);
+      if (keyChanged && !isDraft) {
+        setAnswerKeyChanged(true);
+        setActionSuccess("Question updated! Since the answer key changed, click \"Regrade Results\" when ready to update submitted scores.");
+      } else {
+        setActionSuccess("Question successfully updated! Proofreading view refreshed.");
+      }
+      setTimeout(() => setActionSuccess(null), 6000);
     } catch (err) {
       console.error("Failed to update question:", err);
       setActionError(err.response?.data?.error || err.message || "Failed to update question");
@@ -823,6 +836,36 @@ export default function TestPaperPdfView() {
               >
                 <span className="material-symbols-outlined text-sm">{publishing ? 'hourglass_top' : 'unpublished'}</span>
                 <span>{publishing ? 'Reverting…' : 'Revert to Draft'}</span>
+              </button>
+              <button
+                onClick={async () => {
+                  const targetTestId = test?.id || id;
+                  if (!window.confirm(`Recalculate all submitted student scores for "${test?.title || 'this test'}" using the current answer key?`)) {
+                    return;
+                  }
+                  setRegrading(true);
+                  setActionError(null);
+                  try {
+                    const res = await axios.post(`${API_URL}/api/admin/tests/${targetTestId}/regrade`);
+                    setAnswerKeyChanged(false);
+                    setActionSuccess(res.data?.message || 'Submitted results regraded successfully!');
+                    setTimeout(() => setActionSuccess(null), 7000);
+                  } catch (err) {
+                    setActionError(err.response?.data?.error || err.message || 'Failed to regrade submissions');
+                  } finally {
+                    setRegrading(false);
+                  }
+                }}
+                disabled={regrading}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${
+                  answerKeyChanged
+                    ? 'bg-amber-500/25 hover:bg-amber-500 text-amber-200 hover:text-slate-950 border-amber-400/70 animate-pulse'
+                    : 'bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border-cyan-500/40'
+                }`}
+                title="Recalculate all already-submitted student scores using the current answer key"
+              >
+                <span className="material-symbols-outlined text-sm">{regrading ? 'hourglass_top' : 'grading'}</span>
+                <span>{regrading ? 'Regrading…' : 'Regrade Results'}</span>
               </button>
             </div>
           )}
