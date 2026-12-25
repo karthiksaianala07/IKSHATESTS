@@ -34,12 +34,25 @@ function autoWrapMath(text) {
     return `$${trimmed}$`;
   }
 
-  // Merge split math spans where \left ... \right was broken by inner $...$ delimiters
-  // e.g. "I = 4 sin \left(100t $-\frac{\pi}{3}$ \right) A" -> "I = 4 sin \left(100t -\frac{\pi}{3} \right) A"
+  // Merge split math spans where \left ... \right was broken by inner $...$ or $$...$$ delimiters
   for (let pass = 0; pass < 5; pass++) {
-    const merged = normalized.replace(
-      /(\\left(?:\(|\[|\\\{|\||\\\|)[^$]*?)\$([^$]+)\$([^$]*?\\right(?:\)|\]|\\\}|\||\\\|))/g,
-      '$1$2$3'
+    // 1. Merge 3 adjacent $...$ / $$...$$ blocks split across \left ... \right
+    //    e.g. "$I = 4 sin \left(100t$ $-\frac{\pi}{3}$ $\right) A$"
+    let merged = normalized.replace(
+      /(\${1,2})([^$]*\\left\s*(?:\(|\[|\\\{|\||\\\|)[^$]*?)\${1,2}(\s*)\${1,2}([^$]+?)\${1,2}(\s*)\${1,2}([^$]*?\\right\s*(?:\)|\]|\\\}|\||\\\|)[^$]*?)\${1,2}/g,
+      (m, openD, before, sp1, mid, sp2, after) => {
+        if (before.includes('\\right') || after.includes('\\left')) return m;
+        return `${openD}${before}${sp1}${mid}${sp2}${after}${openD}`;
+      }
+    );
+    // 2. Merge bare \left ... \right wrapping an inner $...$ or $$...$$ block
+    //    e.g. "I = 4 sin \left(100t $-\frac{\pi}{3}$ \right) A"
+    merged = merged.replace(
+      /(\\left\s*(?:\(|\[|\\\{|\||\\\|)[^$]*?)\${1,2}([^$]+?)\${1,2}([^$]*?\\right\s*(?:\)|\]|\\\}|\||\\\|))/g,
+      (m, before, mid, after) => {
+        if (before.includes('\\right') || after.includes('\\left')) return m;
+        return `${before}${mid}${after}`;
+      }
     );
     if (merged === normalized) break;
     normalized = merged;
