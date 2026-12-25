@@ -34,6 +34,17 @@ function autoWrapMath(text) {
     return `$${trimmed}$`;
   }
 
+  // Merge split math spans where \left ... \right was broken by inner $...$ delimiters
+  // e.g. "I = 4 sin \left(100t $-\frac{\pi}{3}$ \right) A" -> "I = 4 sin \left(100t -\frac{\pi}{3} \right) A"
+  for (let pass = 0; pass < 5; pass++) {
+    const merged = normalized.replace(
+      /(\\left(?:\(|\[|\\\{|\||\\\|)[^$]*?)\$([^$]+)\$([^$]*?\\right(?:\)|\]|\\\}|\||\\\|))/g,
+      '$1$2$3'
+    );
+    if (merged === normalized) break;
+    normalized = merged;
+  }
+
   // Split by existing math blocks ($ or $$) so we don't modify them
   const parts = normalized.split(/(\$\$[\s\S]*?\$\$|\$[\s\S]*?\$)/g);
 
