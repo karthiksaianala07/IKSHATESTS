@@ -17,7 +17,11 @@ function autoWrapMath(text) {
   normalized = normalized.replace(/\\n(?![a-z])|\\n(?=(?:[ivx]+|[a-d])\))/g, '\n');
 
   const trimmed = normalized.trim();
-  if ((trimmed.startsWith('$') && trimmed.endsWith('$')) || (trimmed.startsWith('$$') && trimmed.endsWith('$$'))) {
+  // Only short-circuit when the entire string is a SINGLE math block with no inner '$' delimiters
+  if (
+    (trimmed.startsWith('$$') && trimmed.endsWith('$$') && trimmed.slice(2, -2).indexOf('$') === -1) ||
+    (trimmed.startsWith('$') && trimmed.endsWith('$') && trimmed.slice(1, -1).indexOf('$') === -1)
+  ) {
     return normalized;
   }
 
@@ -207,6 +211,9 @@ function cleanLatexForKatex(latex) {
       return `\\left${openDelim}${body}\\right.`;
     }
   );
+  // Repair vector/accent commands accidentally wrapped as literal text inside \text{...} or \textbackslash
+  cleaned = cleaned.replace(/\\text\{\s*\\(vec|hat|bar|dot|ddot|overline|underline)\{([^}]+)\}\s*\}/g, '\\$1{$2}');
+  cleaned = cleaned.replace(/\\textbackslash\s*(vec|hat|bar|dot|ddot|overline|underline)\s*\\?\{([^}\\]+)\\?\}/g, '\\$1{$2}');
   // Fix glued degree & Greek symbol commands from Word/OMML imports (e.g. ^{\circC} -> ^{\circ}C, \omegat -> \omega t, \sigmax -> \sigma x)
   cleaned = cleaned.replace(/\^\{\s*\\circ\s*([CFK])\s*\}/g, '^{\\circ}$1');
   cleaned = cleaned.replace(/\\circ(?=[A-Z])/g, '\\circ ');
