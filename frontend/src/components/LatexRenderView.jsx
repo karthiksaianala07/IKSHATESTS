@@ -207,6 +207,11 @@ function cleanLatexForKatex(latex) {
       return `\\left${openDelim}${body}\\right.`;
     }
   );
+  // Fix glued degree & Greek symbol commands from Word/OMML imports (e.g. ^{\circC} -> ^{\circ}C, \omegat -> \omega t, \sigmax -> \sigma x)
+  cleaned = cleaned.replace(/\^\{\s*\\circ\s*([CFK])\s*\}/g, '^{\\circ}$1');
+  cleaned = cleaned.replace(/\\circ(?=[A-Z])/g, '\\circ ');
+  cleaned = cleaned.replace(/\\pi(?!tchfork)(?=[a-zA-Z])/g, '\\pi ');
+  cleaned = cleaned.replace(/\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|infty|partial|nabla|pm|mp|times|approx|equiv|propto|leq|geq|neq)(?=[a-zA-Z])/g, '\\$1 ');
   // Ensure math function operators have leading backslash: lim_{...} -> \lim_{...}
   cleaned = cleaned.replace(/(?<!\\)\b(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)\b(?=\s*[_^(])/g, '\\$1');
   return cleaned;

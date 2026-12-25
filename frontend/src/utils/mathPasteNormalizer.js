@@ -52,7 +52,7 @@ const MATH_SYMBOLS_MAP = {
   '∈': '\\in', '∉': '\\notin', '⊂': '\\subset', '⊆': '\\subseteq',
   '∪': '\\cup', '∩': '\\cap', '∧': '\\land', '∨': '\\lor',
   '¬': '\\neg', '∀': '\\forall', '∃': '\\exists',
-  'ℏ': '\\hbar', 'Å': '\\text{\\AA}', '°': '^\\circ',
+  'ℏ': '\\hbar', 'Å': '\\text{\\AA}', '°': '^{\\circ}',
   '·': '\\cdot', '•': '\\cdot', '…': '\\dots'
 };
 
@@ -563,19 +563,19 @@ export function convertMathMlNodeToLatex(node) {
     case 't': {
       const txt = node.textContent;
       const trimmed = txt.trim();
-      if (GREEK_MAP[trimmed]) return GREEK_MAP[trimmed];
-      if (MATH_SYMBOLS_MAP[trimmed]) return MATH_SYMBOLS_MAP[trimmed];
+      if (GREEK_MAP[trimmed]) return `${GREEK_MAP[trimmed]} `;
+      if (MATH_SYMBOLS_MAP[trimmed]) return `${MATH_SYMBOLS_MAP[trimmed]} `;
       if (/^(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)$/i.test(trimmed)) {
-        return `\\${trimmed.toLowerCase()}`;
+        return `\\${trimmed.toLowerCase()} `;
       }
       return txt;
     }
 
     case 'mi': {
       const text = node.textContent.trim();
-      if (GREEK_MAP[text]) return GREEK_MAP[text];
+      if (GREEK_MAP[text]) return `${GREEK_MAP[text]} `;
       if (/^(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)$/i.test(text)) {
-        return `\\${text.toLowerCase()}`;
+        return `\\${text.toLowerCase()} `;
       }
       return text;
     }
@@ -1406,8 +1406,8 @@ export function convertUnicodeMathToLatex(text) {
   for (const [char, rep] of Object.entries(MATH_SYMBOLS_MAP)) {
     if (res.includes(char)) {
       if (char === '°') {
-        res = res.replace(/([0-9a-zA-Z]+)°/g, '$1^\\circ');
-        res = res.replaceAll('°', '^\\circ');
+        res = res.replace(/([0-9a-zA-Z]+)°/g, '$1^{\\circ}');
+        res = res.replaceAll('°', '^{\\circ}');
       } else {
         res = res.replaceAll(char, ` ${rep} `);
       }

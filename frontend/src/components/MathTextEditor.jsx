@@ -63,6 +63,10 @@ function renderAtomHtml(latex) {
         return `\\left${openMap[kind]} \\begin{matrix}${body}\\end{matrix} \\right${closeMap[kind]}`;
       }
     )
+    .replace(/\^\{\s*\\circ\s*([CFK])\s*\}/g, '^{\\circ}$1')
+    .replace(/\\circ(?=[A-Z])/g, '\\circ ')
+    .replace(/\\pi(?!tchfork)(?=[a-zA-Z])/g, '\\pi ')
+    .replace(/\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega|infty|partial|nabla|pm|mp|times|approx|equiv|propto|leq|geq|neq)(?=[a-zA-Z])/g, '\\$1 ')
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\./g, '\\begin{bmatrix}$1\\end{bmatrix}')
@@ -661,7 +665,7 @@ export default function MathTextEditor({
         }
         try {
           mf.dispatchEvent(new Event('input', { bubbles: true }));
-        } catch (err) {}
+        } catch (err) { }
       }
       onChange(clean);
     };
