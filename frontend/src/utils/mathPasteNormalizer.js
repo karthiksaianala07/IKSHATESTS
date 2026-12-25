@@ -349,12 +349,13 @@ export function convertMathMlNodeToLatex(node) {
       };
       const trimmedInner = inner.trim();
       const matrixMatch = trimmedInner.match(/^\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}$/);
-      if (matrixMatch) {
-        if (open === '[' && (close === ']' || !close)) return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
-        if (open === '(' && (close === ')' || !close)) return `\\begin{pmatrix} ${matrixMatch[1].trim()} \\end{pmatrix}`;
-        if (open === '|' && (close === '|' || !close)) return `\\begin{vmatrix} ${matrixMatch[1].trim()} \\end{vmatrix}`;
-        if ((open === '‖' || open === '||') && (close === '‖' || close === '||' || !close)) return `\\begin{Vmatrix} ${matrixMatch[1].trim()} \\end{Vmatrix}`;
-        if (open === '{' && (close === '}' || !close)) return `\\begin{Bmatrix} ${matrixMatch[1].trim()} \\end{Bmatrix}`;
+      const isSingleMatrix = matrixMatch && !matrixMatch[1].includes('\\begin{matrix}') && !matrixMatch[1].includes('\\end{matrix}');
+      if (isSingleMatrix) {
+        if (open === '[' && close === ']') return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
+        if (open === '(' && close === ')') return `\\begin{pmatrix} ${matrixMatch[1].trim()} \\end{pmatrix}`;
+        if (open === '|' && close === '|') return `\\begin{vmatrix} ${matrixMatch[1].trim()} \\end{vmatrix}`;
+        if ((open === '‖' || open === '||') && (close === '‖' || close === '||')) return `\\begin{Vmatrix} ${matrixMatch[1].trim()} \\end{Vmatrix}`;
+        if (open === '{' && close === '}') return `\\begin{Bmatrix} ${matrixMatch[1].trim()} \\end{Bmatrix}`;
       }
       const openTex = `\\left${formatDelim(open)}`;
       const closeTex = `\\right${formatDelim(close)}`;
@@ -418,16 +419,17 @@ export function convertMathMlNodeToLatex(node) {
         inner = eNode ? convertMathMlNodeToLatex(eNode) : '';
       }
 
-      // Convert bracketed matrices directly to canonical environments (bmatrix, pmatrix, vmatrix, Vmatrix, Bmatrix)
+      // Convert bracketed SINGLE matrices directly to canonical environments (never eat multiple side-by-side matrices or single-sided piecewise braces)
       const trimmedInner = inner.trim();
       const matrixMatch = trimmedInner.match(/^\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}$/);
-      if (matrixMatch) {
-        if (begChr === '[' && (endChr === ']' || endChr === '' || endChr === ')')) return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
+      const isSingleMatrix = matrixMatch && !matrixMatch[1].includes('\\begin{matrix}') && !matrixMatch[1].includes('\\end{matrix}');
+      if (isSingleMatrix) {
+        if (begChr === '[' && (endChr === ']' || endChr === ')')) return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
         if (begChr === '(' && endChr === ']') return `\\begin{bmatrix} ${matrixMatch[1].trim()} \\end{bmatrix}`;
         if (begChr === '(' && endChr === ')') return `\\begin{pmatrix} ${matrixMatch[1].trim()} \\end{pmatrix}`;
-        if (begChr === '|' && (endChr === '|' || endChr === '')) return `\\begin{vmatrix} ${matrixMatch[1].trim()} \\end{vmatrix}`;
-        if ((begChr === '‖' || begChr === '||') && (endChr === '‖' || endChr === '||' || endChr === '')) return `\\begin{Vmatrix} ${matrixMatch[1].trim()} \\end{Vmatrix}`;
-        if (begChr === '{' && (endChr === '}' || endChr === '')) return `\\begin{Bmatrix} ${matrixMatch[1].trim()} \\end{Bmatrix}`;
+        if (begChr === '|' && endChr === '|') return `\\begin{vmatrix} ${matrixMatch[1].trim()} \\end{vmatrix}`;
+        if ((begChr === '‖' || begChr === '||') && (endChr === '‖' || endChr === '||')) return `\\begin{Vmatrix} ${matrixMatch[1].trim()} \\end{Vmatrix}`;
+        if (begChr === '{' && endChr === '}') return `\\begin{Bmatrix} ${matrixMatch[1].trim()} \\end{Bmatrix}`;
       }
 
       const formatDelim = (chr) => {

@@ -48,6 +48,21 @@ function renderAtomHtml(latex) {
     .replace(/\\begin\{align\*?\}/g, '\\begin{aligned}')
     .replace(/\\end\{align\*?\}/g, '\\end{aligned}')
     .replace(/[_^]\{\s*\}/g, '')
+    .replace(
+      /\\begin\{Bmatrix\}([\s\S]*?)\\end\{Bmatrix\}/g,
+      (m, body) => (body.includes('\\end{matrix}') || body.includes('\\begin{matrix}'))
+        ? `\\left\\{ \\begin{matrix}${body}\\end{matrix} \\right.`
+        : m
+    )
+    .replace(
+      /\\begin\{([bpvV])matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
+      (m, kind, body) => {
+        if (!body.includes('\\end{matrix}') && !body.includes('\\begin{matrix}')) return m;
+        const openMap = { b: '[', p: '(', v: '|', V: '\\|' };
+        const closeMap = { b: ']', p: ')', v: '|', V: '\\|' };
+        return `\\left${openMap[kind]} \\begin{matrix}${body}\\end{matrix} \\right${closeMap[kind]}`;
+      }
+    )
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\./g, '\\begin{bmatrix}$1\\end{bmatrix}')

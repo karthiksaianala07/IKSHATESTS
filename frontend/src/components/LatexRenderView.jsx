@@ -141,6 +141,22 @@ function cleanLatexForKatex(latex) {
   cleaned = cleaned.replace(/\\end\{align\*?\}/g, '\\end{aligned}');
   // Strip empty subscripts/superscripts from Word OMML imports (e.g. SO_{2}_{} -> SO_{2}, Mn^{2+}^{} -> Mn^{2+})
   cleaned = cleaned.replace(/[_^]\{\s*\}/g, '');
+  // Repair mismatched multi-matrix piecewise environments (e.g. \begin{Bmatrix}...\end{matrix}\begin{matrix}...\end{Bmatrix})
+  cleaned = cleaned.replace(
+    /\\begin\{Bmatrix\}([\s\S]*?)\\end\{Bmatrix\}/g,
+    (m, body) => (body.includes('\\end{matrix}') || body.includes('\\begin{matrix}'))
+      ? `\\left\\{ \\begin{matrix}${body}\\end{matrix} \\right.`
+      : m
+  );
+  cleaned = cleaned.replace(
+    /\\begin\{([bpvV])matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
+    (m, kind, body) => {
+      if (!body.includes('\\end{matrix}') && !body.includes('\\begin{matrix}')) return m;
+      const openMap = { b: '[', p: '(', v: '|', V: '\\|' };
+      const closeMap = { b: ']', p: ')', v: '|', V: '\\|' };
+      return `\\left${openMap[kind]} \\begin{matrix}${body}\\end{matrix} \\right${closeMap[kind]}`;
+    }
+  );
   // Repair mismatched matrix delimiters caused by earlier Word OMML import bug (e.g. \left[\begin{matrix}...\end{matrix}\right))
   cleaned = cleaned.replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}');
   cleaned = cleaned.replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}');
