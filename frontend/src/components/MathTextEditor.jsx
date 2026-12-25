@@ -63,6 +63,16 @@ function renderAtomHtml(latex) {
         return `\\left${openMap[kind]} \\begin{matrix}${body}\\end{matrix} \\right${closeMap[kind]}`;
       }
     )
+    .replace(
+      /\\begin\{([bB])matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
+      (m, kind, body) => {
+        if (body.includes('\\end{matrix}') || body.includes('\\begin{matrix}')) return m;
+        const isPiecewise = /(?:\\text\{\s*(?:for|if|when|otherwise)\s*\}|\b(?:for|if|when|otherwise)\b|\\leq?|\\geq?|\\neq|[<>])/i.test(body);
+        if (!isPiecewise) return m;
+        const openDelim = kind === 'b' ? '[' : '\\{';
+        return `\\left${openDelim} \\begin{matrix}${body}\\end{matrix} \\right.`;
+      }
+    )
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\./g, '\\begin{bmatrix}$1\\end{bmatrix}')
