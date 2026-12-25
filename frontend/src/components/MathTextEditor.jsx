@@ -63,21 +63,28 @@ function renderAtomHtml(latex) {
         return `\\left${openMap[kind]} \\begin{matrix}${body}\\end{matrix} \\right${closeMap[kind]}`;
       }
     )
-    .replace(
-      /\\begin\{([bB])matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
-      (m, kind, body) => {
-        if (body.includes('\\end{matrix}') || body.includes('\\begin{matrix}')) return m;
-        const isPiecewise = /(?:\\text\{\s*(?:for|if|when|otherwise)\s*\}|\b(?:for|if|when|otherwise)\b|\\leq?|\\geq?|\\neq|[<>])/i.test(body);
-        if (!isPiecewise) return m;
-        const openDelim = kind === 'b' ? '[' : '\\{';
-        return `\\left${openDelim} \\begin{matrix}${body}\\end{matrix} \\right.`;
-      }
-    )
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\./g, '\\begin{bmatrix}$1\\end{bmatrix}')
     .replace(/\\left\|\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{vmatrix}$1\\end{vmatrix}')
-    .replace(/\\left\\\{\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{Bmatrix}$1\\end{Bmatrix}');
+    .replace(/\\left\\\{\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{Bmatrix}$1\\end{Bmatrix}')
+    .replace(
+      /\\begin\{([bB])matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
+      (m, kind, body) => {
+        if (body.includes('\\end{matrix}') || body.includes('\\begin{matrix}')) return m;
+        if (!/(?:\\text\{\s*(?:for|if|when|otherwise)\s*\}|\b(?:for|if|when|otherwise)\b|\\leq?|\\geq?|\\neq|[<>])/i.test(body)) return m;
+        const openDelim = kind === 'b' ? '[' : '\\{';
+        return `\\left${openDelim} \\begin{matrix}${body}\\end{matrix} \\right.`;
+      }
+    )
+    .replace(
+      /\\left(\[|\\\{)([\s\S]*?)\\right(\]|\\\}|\))/g,
+      (m, openDelim, body) => {
+        if (!body.includes('\\begin{matrix}') && !body.includes('\\\\')) return m;
+        if (!/(?:\\text\{\s*(?:for|if|when|otherwise)\s*\}|\b(?:for|if|when|otherwise)\b|\\leq?|\\geq?|\\neq|[<>])/i.test(body)) return m;
+        return `\\left${openDelim}${body}\\right.`;
+      }
+    );
 
   const displayLatex =
     clean.startsWith('\\displaystyle') || clean.startsWith('\\textstyle')

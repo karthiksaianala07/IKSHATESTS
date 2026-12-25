@@ -157,23 +157,32 @@ function cleanLatexForKatex(latex) {
       return `\\left${openMap[kind]} \\begin{matrix}${body}\\end{matrix} \\right${closeMap[kind]}`;
     }
   );
-  // Repair single-sided piecewise functions mistakenly saved with a closing bracket (\begin{bmatrix} / \begin{Bmatrix})
-  cleaned = cleaned.replace(
-    /\\begin\{([bB])matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
-    (m, kind, body) => {
-      if (body.includes('\\end{matrix}') || body.includes('\\begin{matrix}')) return m;
-      const isPiecewise = /(?:\\text\{\s*(?:for|if|when|otherwise)\s*\}|\b(?:for|if|when|otherwise)\b|\\leq?|\\geq?|\\neq|[<>])/i.test(body);
-      if (!isPiecewise) return m;
-      const openDelim = kind === 'b' ? '[' : '\\{';
-      return `\\left${openDelim} \\begin{matrix}${body}\\end{matrix} \\right.`;
-    }
-  );
   // Repair mismatched matrix delimiters caused by earlier Word OMML import bug (e.g. \left[\begin{matrix}...\end{matrix}\right))
   cleaned = cleaned.replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{bmatrix}$1\\end{bmatrix}');
   cleaned = cleaned.replace(/\\left\(\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\]/g, '\\begin{bmatrix}$1\\end{bmatrix}');
   cleaned = cleaned.replace(/\\left\[\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\./g, '\\begin{bmatrix}$1\\end{bmatrix}');
   cleaned = cleaned.replace(/\\left\|\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{vmatrix}$1\\end{vmatrix}');
   cleaned = cleaned.replace(/\\left\\\{\s*\\begin\{matrix\}([\s\S]*?)\\end\{matrix\}\s*\\right\)/g, '\\begin{Bmatrix}$1\\end{Bmatrix}');
+  // Repair single-sided piecewise functions mistakenly saved with a closing bracket (\begin{bmatrix}, \begin{Bmatrix}, \left[...\right], \left\{...\right\})
+  const isPiecewiseBody = (body) =>
+    /(?:\\text\{\s*(?:for|if|when|otherwise)\s*\}|\b(?:for|if|when|otherwise)\b|\\leq?|\\geq?|\\neq|[<>])/i.test(body);
+  cleaned = cleaned.replace(
+    /\\begin\{([bB])matrix\}([\s\S]*?)\\end\{\1matrix\}/g,
+    (m, kind, body) => {
+      if (body.includes('\\end{matrix}') || body.includes('\\begin{matrix}')) return m;
+      if (!isPiecewiseBody(body)) return m;
+      const openDelim = kind === 'b' ? '[' : '\\{';
+      return `\\left${openDelim} \\begin{matrix}${body}\\end{matrix} \\right.`;
+    }
+  );
+  cleaned = cleaned.replace(
+    /\\left(\[|\\\{)([\s\S]*?)\\right(\]|\\\}|\))/g,
+    (m, openDelim, body) => {
+      if (!body.includes('\\begin{matrix}') && !body.includes('\\\\')) return m;
+      if (!isPiecewiseBody(body)) return m;
+      return `\\left${openDelim}${body}\\right.`;
+    }
+  );
   // Ensure math function operators have leading backslash: lim_{...} -> \lim_{...}
   cleaned = cleaned.replace(/(?<!\\)\b(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)\b(?=\s*[_^(])/g, '\\$1');
   return cleaned;
