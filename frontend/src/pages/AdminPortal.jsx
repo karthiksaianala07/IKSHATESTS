@@ -3333,14 +3333,14 @@ export default function AdminPortal() {
                         </div>
                       ) : (
                         <div className="overflow-x-auto">
-                          <table className="w-full text-left border-collapse">
+                          <table className="w-full min-w-[760px] table-fixed text-left border-collapse">
                             <thead>
                               <tr className="border-b border-slate-900 text-[10px] font-mono uppercase tracking-wider text-slate-500 bg-slate-950/60">
-                                <th className="py-3 px-4">Timestamp</th>
-                                <th className="py-3 px-4">Actor</th>
+                                <th className="py-3 px-4 w-[170px]">Timestamp</th>
+                                <th className="py-3 px-4 w-[28%]">Actor</th>
                                 <th className="py-3 px-4">Action</th>
-                                <th className="py-3 px-4">Status</th>
-                                <th className="py-3 px-4 text-right">Details</th>
+                                <th className="py-3 px-4 w-[80px]">Status</th>
+                                <th className="py-3 px-4 w-[90px] text-right">Details</th>
                               </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-900/70 text-xs">
@@ -3403,8 +3403,8 @@ export default function AdminPortal() {
                                     </tr>
                                     {isExpanded && (
                                       <tr className="bg-slate-950/80">
-                                        <td colSpan={5} className="p-4">
-                                          <pre className="text-[11px] font-mono text-slate-300 bg-black/40 p-3 rounded-xl border border-slate-800 overflow-x-auto max-h-60">
+                                        <td colSpan={5} className="p-4 max-w-0">
+                                          <pre className="w-full max-w-full text-[11px] font-mono text-slate-300 bg-black/40 p-3 rounded-xl border border-slate-800 overflow-auto whitespace-pre-wrap break-words max-h-72">
                                             {JSON.stringify(log.details || {}, null, 2)}
                                           </pre>
                                         </td>
@@ -3500,8 +3500,8 @@ export default function AdminPortal() {
                                     </tr>
                                     {isExpanded && (
                                       <tr className="bg-slate-950/80">
-                                        <td colSpan={6} className="p-4">
-                                          <pre className="text-[11px] font-mono text-slate-300 bg-black/40 p-3 rounded-xl border border-slate-800 overflow-x-auto max-h-60">
+                                        <td colSpan={6} className="p-4 max-w-0">
+                                          <pre className="w-full max-w-full text-[11px] font-mono text-slate-300 bg-black/40 p-3 rounded-xl border border-slate-800 overflow-auto whitespace-pre-wrap break-words max-h-72">
                                             {JSON.stringify(ansMap, null, 2)}
                                           </pre>
                                         </td>

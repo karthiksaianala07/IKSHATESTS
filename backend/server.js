@@ -107,11 +107,13 @@ function writeJsonFileSafe(filePath, data) {
 
 function sanitizeAuditDetails(obj) {
   if (!obj || typeof obj !== 'object') return {};
-  const redactedKeys = new Set(['password', 'raw_password', 'encrypted_password', 'token', 'access_token', 'refresh_token', 'questions']);
+  const redactedKeys = new Set(['password', 'raw_password', 'encrypted_password', 'token', 'access_token', 'refresh_token', 'questions', 'newquestions']);
   const out = {};
   for (const [k, v] of Object.entries(obj)) {
     if (redactedKeys.has(k.toLowerCase())) {
       out[k] = Array.isArray(v) ? `[${v.length} items]` : '[REDACTED]';
+    } else if (Array.isArray(v) && v.length > 10) {
+      out[k] = `[${v.length} items]`;
     } else if (typeof v === 'string' && v.length > 300) {
       out[k] = v.slice(0, 300) + '…';
     } else if (v && typeof v === 'object' && !Array.isArray(v)) {
