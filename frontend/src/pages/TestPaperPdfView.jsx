@@ -279,7 +279,36 @@ export default function TestPaperPdfView() {
     }
   };
 
+  // Sync browser tab title to the test name so both "Print / PDF" button and Ctrl+P default the PDF filename to the test name
+  useEffect(() => {
+    if (!test?.title) return;
+    const prevTitle = document.title;
+    const safeTitle = String(test.title)
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (safeTitle) {
+      document.title = safeTitle;
+    }
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [test?.title]);
+
   const handlePrint = () => {
+    const prevTitle = document.title;
+    const safeTitle = String(test?.title || '')
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (safeTitle) {
+      document.title = safeTitle;
+    }
+    const restore = () => {
+      document.title = prevTitle;
+      window.removeEventListener('afterprint', restore);
+    };
+    window.addEventListener('afterprint', restore);
     window.print();
   };
 
@@ -818,11 +847,10 @@ export default function TestPaperPdfView() {
               <button
                 onClick={handleToggleCloseTest}
                 disabled={publishing}
-                className={`p-2 rounded-xl border flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${
-                  isClosed
+                className={`p-2 rounded-xl border flex items-center justify-center transition-all cursor-pointer disabled:opacity-50 ${isClosed
                     ? 'bg-emerald-600/20 hover:bg-emerald-600 text-emerald-300 hover:text-white border-emerald-500/40'
                     : 'bg-rose-600/15 hover:bg-rose-600 text-rose-300 hover:text-white border-rose-500/40'
-                }`}
+                  }`}
                 title={isClosed ? 'Reopen test so students can attempt it again' : 'Stop students from attempting this test'}
                 aria-label={isClosed ? 'Reopen' : 'Stop Attempts'}
               >
@@ -857,11 +885,10 @@ export default function TestPaperPdfView() {
                   }
                 }}
                 disabled={regrading}
-                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${
-                  answerKeyChanged
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer disabled:opacity-50 ${answerKeyChanged
                     ? 'bg-amber-500/25 hover:bg-amber-500 text-amber-200 hover:text-slate-950 border-amber-400/70 animate-pulse'
                     : 'bg-cyan-600/20 hover:bg-cyan-600 text-cyan-300 hover:text-white border-cyan-500/40'
-                }`}
+                  }`}
                 title="Recalculate all already-submitted student scores using the current answer key"
               >
                 <span className="material-symbols-outlined text-sm">{regrading ? 'hourglass_top' : 'grading'}</span>
@@ -903,7 +930,7 @@ export default function TestPaperPdfView() {
 
       {/* ── Printable Paper Container ── */}
       <div className="max-w-[850px] mx-auto my-8 bg-white border border-slate-200 shadow-2xl p-8 sm:p-14 rounded-2xl print:m-0 print:p-0 print:border-none print:shadow-none print:max-w-full">
-        
+
         {/* Admin Proofreading Notice Banner */}
         {isDraft && (
           <div className="no-print mb-8 p-4 bg-amber-50/90 border-2 border-amber-300 rounded-xl text-amber-950 flex items-start justify-between gap-3.5 shadow-sm">
@@ -944,9 +971,9 @@ export default function TestPaperPdfView() {
           {/* Top Brand Header */}
           <div className="flex items-center justify-between border-b border-slate-200 pb-4 mb-4">
             <div className="flex items-center gap-3">
-              <img 
-                src={finalLogo} 
-                alt="IKSHATESTS" 
+              <img
+                src={finalLogo}
+                alt="IKSHATESTS"
                 className="w-10 h-10 aspect-square object-cover rounded-[4px] shadow-sm"
               />
               <div className="h-10 flex flex-col justify-between items-center text-center leading-none select-none py-[1px]">
@@ -1038,18 +1065,17 @@ export default function TestPaperPdfView() {
                       const isDragOver = String(dragOverQuestionId) === String(q.id);
 
                       return (
-                        <article 
+                        <article
                           key={q.id || qIndex}
                           draggable={!reordering}
                           onDragStart={(e) => handleDragStart(e, q)}
                           onDragOver={(e) => handleDragOver(e, q)}
                           onDrop={(e) => handleDrop(e, q)}
                           onDragEnd={handleDragEnd}
-                          className={`p-5 rounded-xl border bg-white break-inside-avoid print:border-slate-300 print:p-4 print:mb-4 shadow-sm relative group transition-all ${
-                            isDragOver
+                          className={`p-5 rounded-xl border bg-white break-inside-avoid print:border-slate-300 print:p-4 print:mb-4 shadow-sm relative group transition-all ${isDragOver
                               ? 'border-[#1282a2] ring-2 ring-[#1282a2]/50 bg-cyan-50/30'
                               : 'border-slate-200 hover:border-[#1282a2]/40'
-                          } ${isDragging ? 'opacity-50' : ''}`}
+                            } ${isDragging ? 'opacity-50' : ''}`}
                           style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}
                         >
                           {/* Question Header & Proofreading Edit Actions */}
@@ -1102,121 +1128,120 @@ export default function TestPaperPdfView() {
                               </span>
                             </div>
 
-                          <div className="flex items-center gap-2">
-                            <div className="flex items-center gap-2 text-[10px] font-mono">
-                              {q.chapter && (
-                                <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded font-bold">
-                                  {q.chapter}
-                                </span>
-                              )}
-                              {q.subtopic && (
-                                <span className="px-2 py-0.5 bg-cyan-50 text-cyan-800 border border-cyan-200 rounded font-bold">
-                                  {q.subtopic}
-                                </span>
-                              )}
-                              {q.level && (
-                                <span className={`px-2 py-0.5 rounded font-bold border ${
-                                  q.level === 'Easy'
-                                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                                    : q.level === 'Hard'
-                                    ? 'bg-rose-50 text-rose-800 border-rose-200'
-                                    : 'bg-amber-50 text-amber-800 border-amber-200'
-                                }`}>
-                                  {q.level}
-                                </span>
-                              )}
-                              {q.exam_pattern && (
-                                <span className="px-2 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded font-bold">
-                                  {q.exam_pattern}
-                                </span>
-                              )}
-                              <span className="px-2 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded font-semibold uppercase">
-                                {isNumerical ? 'Numerical Value' : 'Single Correct (MCQ)'}
-                              </span>
-                            </div>
-
-                            {/* Proofreading Action Buttons (Hidden on Print) */}
-                            <div className="no-print flex items-center gap-1.5 ml-2">
-                              <button
-                                onClick={() => handleOpenEditQuestion(q)}
-                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#034078]/10 hover:bg-[#034078]/20 text-[#034078] border border-[#034078]/30 font-bold text-xs cursor-pointer transition-all hover:scale-105 active:scale-95 shadow-sm"
-                                title={`Edit Question ${globalIndex}`}
-                              >
-                                <span className="material-symbols-outlined text-sm">edit</span>
-                                <span>Edit</span>
-                              </button>
-                              <button
-                                onClick={() => handleDeleteQuestion(q.id)}
-                                className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                                title={`Delete Question ${globalIndex}`}
-                              >
-                                <span className="material-symbols-outlined text-sm">delete</span>
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Question Text */}
-                        <div className="text-sm text-slate-900 leading-relaxed font-medium mb-3">
-                          <LatexRenderer text={q.text} />
-                        </div>
-
-                        {/* Question Image / Diagram */}
-                        {q.image_url && (
-                          <div className="my-3.5 p-2 bg-slate-50 border border-slate-200 rounded-lg flex justify-center max-h-[260px] overflow-hidden">
-                            <img 
-                              src={q.image_url} 
-                              alt={`Diagram for Question ${globalIndex}`} 
-                              className="max-h-[240px] w-auto object-contain"
-                            />
-                          </div>
-                        )}
-
-                        {/* Sub-Text if present */}
-                        {q.sub_text && (
-                          <div className="text-sm text-slate-800 leading-relaxed font-medium my-2.5">
-                            <LatexRenderer text={q.sub_text} />
-                          </div>
-                        )}
-
-                        {/* Multiple Choice Options */}
-                        {hasOptions && !isNumerical && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3 pt-2 border-t border-slate-100">
-                            {q.options.map((opt, optIdx) => {
-                              const optLabel = String.fromCharCode(65 + optIdx);
-                              const optText = typeof opt === 'object' && opt !== null ? (opt.text || '') : String(opt || '');
-                              const optImg = typeof opt === 'object' && opt !== null ? opt.image_url : null;
-
-                              return (
-                                <div 
-                                  key={optIdx} 
-                                  className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/60 text-xs text-slate-800"
-                                >
-                                  <span className="w-5 h-5 rounded-full bg-[#16425b]/10 text-[#16425b] font-black flex items-center justify-center text-[10px] shrink-0 mt-0.5">
-                                    {optLabel}
+                            <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 text-[10px] font-mono">
+                                {q.chapter && (
+                                  <span className="px-2 py-0.5 bg-slate-100 text-slate-700 border border-slate-200 rounded font-bold">
+                                    {q.chapter}
                                   </span>
-                                  <div className="flex-1 font-medium leading-relaxed">
-                                    <LatexRenderer text={optText} />
-                                    {optImg && (
-                                      <img src={optImg} alt={`Option ${optLabel}`} className="max-h-16 object-contain mt-1 rounded border border-slate-200" />
-                                    )}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                                )}
+                                {q.subtopic && (
+                                  <span className="px-2 py-0.5 bg-cyan-50 text-cyan-800 border border-cyan-200 rounded font-bold">
+                                    {q.subtopic}
+                                  </span>
+                                )}
+                                {q.level && (
+                                  <span className={`px-2 py-0.5 rounded font-bold border ${q.level === 'Easy'
+                                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                      : q.level === 'Hard'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}>
+                                    {q.level}
+                                  </span>
+                                )}
+                                {q.exam_pattern && (
+                                  <span className="px-2 py-0.5 bg-indigo-50 text-indigo-800 border border-indigo-200 rounded font-bold">
+                                    {q.exam_pattern}
+                                  </span>
+                                )}
+                                <span className="px-2 py-0.5 bg-slate-100 text-slate-600 border border-slate-200 rounded font-semibold uppercase">
+                                  {isNumerical ? 'Numerical Value' : 'Single Correct (MCQ)'}
+                                </span>
+                              </div>
 
-                        {/* Numerical Answer Box Indicator */}
-                        {isNumerical && (
-                          <div className="mt-3 pt-2 border-t border-slate-100 flex items-center gap-3">
-                            <span className="text-xs font-bold text-slate-600">Answer:</span>
-                            <div className="w-32 h-8 border-2 border-dashed border-slate-300 rounded-md bg-slate-50 flex items-center justify-center text-xs text-slate-400 font-mono">
-                              [ Enter Value ]
+                              {/* Proofreading Action Buttons (Hidden on Print) */}
+                              <div className="no-print flex items-center gap-1.5 ml-2">
+                                <button
+                                  onClick={() => handleOpenEditQuestion(q)}
+                                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#034078]/10 hover:bg-[#034078]/20 text-[#034078] border border-[#034078]/30 font-bold text-xs cursor-pointer transition-all hover:scale-105 active:scale-95 shadow-sm"
+                                  title={`Edit Question ${globalIndex}`}
+                                >
+                                  <span className="material-symbols-outlined text-sm">edit</span>
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteQuestion(q.id)}
+                                  className="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                                  title={`Delete Question ${globalIndex}`}
+                                >
+                                  <span className="material-symbols-outlined text-sm">delete</span>
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        )}
-                      </article>
+
+                          {/* Question Text */}
+                          <div className="text-sm text-slate-900 leading-relaxed font-medium mb-3">
+                            <LatexRenderer text={q.text} />
+                          </div>
+
+                          {/* Question Image / Diagram */}
+                          {q.image_url && (
+                            <div className="my-3.5 p-2 bg-slate-50 border border-slate-200 rounded-lg flex justify-center max-h-[260px] overflow-hidden">
+                              <img
+                                src={q.image_url}
+                                alt={`Diagram for Question ${globalIndex}`}
+                                className="max-h-[240px] w-auto object-contain"
+                              />
+                            </div>
+                          )}
+
+                          {/* Sub-Text if present */}
+                          {q.sub_text && (
+                            <div className="text-sm text-slate-800 leading-relaxed font-medium my-2.5">
+                              <LatexRenderer text={q.sub_text} />
+                            </div>
+                          )}
+
+                          {/* Multiple Choice Options */}
+                          {hasOptions && !isNumerical && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3 pt-2 border-t border-slate-100">
+                              {q.options.map((opt, optIdx) => {
+                                const optLabel = String.fromCharCode(65 + optIdx);
+                                const optText = typeof opt === 'object' && opt !== null ? (opt.text || '') : String(opt || '');
+                                const optImg = typeof opt === 'object' && opt !== null ? opt.image_url : null;
+
+                                return (
+                                  <div
+                                    key={optIdx}
+                                    className="flex items-start gap-2.5 p-2.5 rounded-lg border border-slate-200 bg-slate-50/60 text-xs text-slate-800"
+                                  >
+                                    <span className="w-5 h-5 rounded-full bg-[#16425b]/10 text-[#16425b] font-black flex items-center justify-center text-[10px] shrink-0 mt-0.5">
+                                      {optLabel}
+                                    </span>
+                                    <div className="flex-1 font-medium leading-relaxed">
+                                      <LatexRenderer text={optText} />
+                                      {optImg && (
+                                        <img src={optImg} alt={`Option ${optLabel}`} className="max-h-16 object-contain mt-1 rounded border border-slate-200" />
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {/* Numerical Answer Box Indicator */}
+                          {isNumerical && (
+                            <div className="mt-3 pt-2 border-t border-slate-100 flex items-center gap-3">
+                              <span className="text-xs font-bold text-slate-600">Answer:</span>
+                              <div className="w-32 h-8 border-2 border-dashed border-slate-300 rounded-md bg-slate-50 flex items-center justify-center text-xs text-slate-400 font-mono">
+                                [ Enter Value ]
+                              </div>
+                            </div>
+                          )}
+                        </article>
                       );
                     });
                   })()}
@@ -1268,8 +1293,8 @@ export default function TestPaperPdfView() {
               {orderedQuestions.map((q, idx) => {
                 const isNumerical = (q.question_pattern || q.type)?.toUpperCase() === 'NUMERICAL' || (q.question_pattern || q.type)?.toUpperCase() === 'INTEGER';
                 return (
-                  <article 
-                    key={idx} 
+                  <article
+                    key={idx}
                     className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 break-inside-avoid shadow-sm"
                     style={{ pageBreakInside: 'avoid', breakInside: 'avoid' }}
                   >
@@ -1305,7 +1330,7 @@ export default function TestPaperPdfView() {
                         <LatexRenderer text={q.explanation} />
                       ) : (
                         <p className="text-slate-500 italic">
-                          {isNumerical 
+                          {isNumerical
                             ? `Substitute the known values from the problem statement into the governing formula to compute the exact numerical answer: ${q.correct_answer}.`
                             : `Refer to fundamental NCERT principles for ${q.subject || 'this subject'}${q.chapter ? ` (${q.chapter})` : ''}. Option ${q.correct_answer} is the mathematically and theoretically verified correct choice.`}
                         </p>
@@ -1321,9 +1346,9 @@ export default function TestPaperPdfView() {
         {/* ── Running Branded Footer (Appears on screen and across all printed pages) ── */}
         <footer className="mt-14 pt-6 border-t border-slate-300 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left select-none">
           <div className="flex items-center gap-2.5">
-            <img 
-              src={finalLogo} 
-              alt="IKSHATESTS" 
+            <img
+              src={finalLogo}
+              alt="IKSHATESTS"
               className="w-8 h-8 aspect-square object-cover rounded-[4px] shadow-sm"
             />
             <div className="h-8 flex flex-col justify-between items-center text-center leading-none select-none py-[0.5px]">
@@ -1420,8 +1445,8 @@ export default function TestPaperPdfView() {
                     </label>
                     <div className="grid grid-cols-2 gap-2.5">
                       {[
-                        { id: 'jee',  label: 'JEE',  sub: 'Mains & Adv.', color: 'border-red-500/70 bg-red-950/40 text-red-300 shadow-sm', dot: 'bg-red-500' },
-                        { id: 'neet', label: 'NEET', sub: 'UG Medical',   color: 'border-[#1282a2] bg-[#1282a2]/20 text-[#1282a2] shadow-sm', dot: 'bg-[#1282a2]' },
+                        { id: 'jee', label: 'JEE', sub: 'Mains & Adv.', color: 'border-red-500/70 bg-red-950/40 text-red-300 shadow-sm', dot: 'bg-red-500' },
+                        { id: 'neet', label: 'NEET', sub: 'UG Medical', color: 'border-[#1282a2] bg-[#1282a2]/20 text-[#1282a2] shadow-sm', dot: 'bg-[#1282a2]' },
                       ].map(exam => (
                         <button
                           key={exam.id}
@@ -1434,11 +1459,10 @@ export default function TestPaperPdfView() {
                               subject: allowed.includes(prev.subject) ? prev.subject : allowed[0]
                             }));
                           }}
-                          className={`flex items-center gap-2.5 p-2.5 rounded-xl border-2 transition-all cursor-pointer text-left ${
-                            paperEditData.examType === exam.id
+                          className={`flex items-center gap-2.5 p-2.5 rounded-xl border-2 transition-all cursor-pointer text-left ${paperEditData.examType === exam.id
                               ? exam.color
                               : 'border-[#034078]/40 bg-[#001f54]/40 hover:border-[#1282a2]/40 text-[#fefcfb]/70'
-                          }`}
+                            }`}
                         >
                           <div className={`w-3 h-3 rounded-full flex-shrink-0 ${paperEditData.examType === exam.id ? exam.dot : 'bg-[#034078]'}`} />
                           <div className="flex-1 min-w-0">
@@ -1458,19 +1482,18 @@ export default function TestPaperPdfView() {
                     </label>
                     <div className="flex flex-col gap-1.5">
                       {[
-                        { id: 'full',    label: 'Full-Length Mocks',    icon: 'assignment' },
-                        { id: 'pyq',     label: 'Previous Year Papers', icon: 'history_edu' },
-                        { id: 'chapter', label: 'Subject-wise Tests',   icon: paperEditData.examType === 'neet' ? 'biotech' : 'category' },
+                        { id: 'full', label: 'Full-Length Mocks', icon: 'assignment' },
+                        { id: 'pyq', label: 'Previous Year Papers', icon: 'history_edu' },
+                        { id: 'chapter', label: 'Subject-wise Tests', icon: paperEditData.examType === 'neet' ? 'biotech' : 'category' },
                       ].map(sec => (
                         <button
                           key={sec.id}
                           type="button"
                           onClick={() => setPaperEditData(prev => ({ ...prev, sectionType: sec.id }))}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border-2 transition-all cursor-pointer text-left ${
-                            paperEditData.sectionType === sec.id
+                          className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border-2 transition-all cursor-pointer text-left ${paperEditData.sectionType === sec.id
                               ? 'border-[#1282a2] bg-[#1282a2]/15 text-[#1282a2] shadow-sm'
                               : 'border-[#034078]/40 bg-[#001f54]/40 hover:border-[#1282a2]/40 text-[#fefcfb]/70'
-                          }`}
+                            }`}
                         >
                           <span className={`material-symbols-outlined text-lg ${paperEditData.sectionType === sec.id ? 'text-[#1282a2]' : 'text-[#fefcfb]/60'}`}>{sec.icon}</span>
                           <span className="font-bold text-xs">{sec.label}</span>
@@ -1501,11 +1524,10 @@ export default function TestPaperPdfView() {
                             key={subj}
                             type="button"
                             onClick={() => setPaperEditData(prev => ({ ...prev, subject: subj }))}
-                            className={`px-2.5 py-2 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${
-                              paperEditData.subject === subj
+                            className={`px-2.5 py-2 rounded-xl border-2 text-xs font-bold transition-all cursor-pointer ${paperEditData.subject === subj
                                 ? 'border-[#1282a2] bg-[#1282a2]/20 text-white shadow-sm'
                                 : 'border-[#034078]/40 bg-[#001f54]/40 text-[#fefcfb]/70 hover:border-[#1282a2]/40'
-                            }`}
+                              }`}
                           >
                             {subj}
                           </button>
@@ -1526,16 +1548,15 @@ export default function TestPaperPdfView() {
                   <div className="p-3.5 bg-[#001f54]/60 border border-[#034078]/40 rounded-xl">
                     <p className="text-[10px] text-[#1282a2] font-black uppercase tracking-widest mb-2">Live Preview</p>
                     <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border uppercase ${
-                        paperEditData.examType === 'jee' ? 'bg-red-950/60 text-red-300 border-red-800/60' : 'bg-[#034078]/60 text-[#1282a2] border-[#1282a2]/40'
-                      }`}>{paperEditData.examType.toUpperCase()}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-black border uppercase ${paperEditData.examType === 'jee' ? 'bg-red-950/60 text-red-300 border-red-800/60' : 'bg-[#034078]/60 text-[#1282a2] border-[#1282a2]/40'
+                        }`}>{paperEditData.examType.toUpperCase()}</span>
                       <span className="material-symbols-outlined text-sm text-[#fefcfb]/50">arrow_forward</span>
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black border bg-[#001f54] text-[#fefcfb]/80 border-[#034078]/60 uppercase">
                         {paperEditData.sectionType === 'full'
                           ? 'Full Mock'
                           : paperEditData.sectionType === 'pyq'
-                          ? 'PYQ'
-                          : `Subject-wise · ${paperEditData.subject}`}
+                            ? 'PYQ'
+                            : `Subject-wise · ${paperEditData.subject}`}
                       </span>
                     </div>
                     <p className="text-xs font-bold text-white truncate">
@@ -1838,11 +1859,10 @@ export default function TestPaperPdfView() {
                     {editFormData.options.map((opt, oIdx) => (
                       <div
                         key={oIdx}
-                        className={`p-3 rounded-xl border transition-all min-w-0 overflow-hidden ${
-                          activeEditOptionIndex === oIdx
+                        className={`p-3 rounded-xl border transition-all min-w-0 overflow-hidden ${activeEditOptionIndex === oIdx
                             ? 'border-[#1282a2] bg-[#001f54]/70 shadow-md'
                             : 'border-[#034078]/60 bg-[#001f54]/30'
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="w-6 h-6 rounded-md bg-[#1282a2]/20 border border-[#1282a2]/40 text-cyan-300 font-bold text-xs flex items-center justify-center shrink-0">
@@ -1863,11 +1883,10 @@ export default function TestPaperPdfView() {
                           </div>
                           {/* Option Image Upload Button */}
                           <label
-                            className={`w-8 h-8 flex items-center justify-center rounded-lg border border-dashed cursor-pointer transition-colors shrink-0 ${
-                              opt.image_url
+                            className={`w-8 h-8 flex items-center justify-center rounded-lg border border-dashed cursor-pointer transition-colors shrink-0 ${opt.image_url
                                 ? 'bg-emerald-950/40 border-emerald-500/50 text-emerald-400'
                                 : 'border-[#034078] hover:border-[#1282a2] bg-[#001f54] text-slate-400'
-                            }`}
+                              }`}
                             title={`Upload diagram for Option ${String.fromCharCode(65 + oIdx)}`}
                           >
                             <span className="material-symbols-outlined text-base">
