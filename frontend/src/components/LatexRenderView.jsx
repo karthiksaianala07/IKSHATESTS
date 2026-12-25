@@ -31,10 +31,15 @@ function autoWrapMath(text) {
     'not', 'can', 'may', 'new', 'old', 'one', 'two', 'few', 'who', 'how', 'why', 'she', 'him', 'you', 'then', 'than', 'this', 'that', 'with'
   ]);
 
-  // If the whole string is an unwrapped pure LaTeX formula (e.g. from an Option box), wrap it completely
+  // If the whole string is an unwrapped pure LaTeX formula (with NO existing '$' delimiters!), wrap it completely.
+  // Checking !trimmed.includes('$') is critical: wrapping a string that already has $...$ inverts EVERY math/text segment!
   const words = trimmed.toLowerCase().match(/\b[a-z]{2,}\b/g) || [];
   const hasStopWord = words.some(w => stopWords.has(w));
-  if (!hasStopWord && (trimmed.startsWith('\\') || /\\(?:frac|sqrt|vec|lim|sum|int|pm|times|to|infty|displaystyle)\b/.test(trimmed))) {
+  if (
+    !trimmed.includes('$') &&
+    !hasStopWord &&
+    (trimmed.startsWith('\\') || /\\(?:frac|sqrt|vec|lim|sum|int|pm|times|to|infty|displaystyle)\b/.test(trimmed))
+  ) {
     return `$${trimmed}$`;
   }
 
