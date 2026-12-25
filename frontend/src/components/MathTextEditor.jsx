@@ -997,10 +997,33 @@ export default function MathTextEditor({
                 if (e.key === 'Enter' || e.key === 'Escape') {
                   e.preventDefault();
                   finishEditingMathAtom();
+                } else if (e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+                  const mf = e.target;
+                  if (mf && mf.mode !== 'text' && typeof mf.insert === 'function') {
+                    e.preventDefault();
+                    mf.insert('\\ ', { mode: 'math' });
+                    mf.dispatchEvent(new Event('input', { bubbles: true }));
+                  }
                 }
               }}
             />
           </div>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => {
+              const mf = inlineMathEditorRef.current;
+              if (mf && typeof mf.insert === 'function') {
+                mf.focus();
+                mf.insert('\\ ', { mode: 'math' });
+                mf.dispatchEvent(new Event('input', { bubbles: true }));
+              }
+            }}
+            title="Insert space inside formula"
+            className="px-2 py-1 rounded text-[10px] font-bold text-cyan-300 border border-[#1282a2]/40 hover:bg-[#1282a2]/20 cursor-pointer transition-colors shrink-0"
+          >
+            ␣ Space
+          </button>
           <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}

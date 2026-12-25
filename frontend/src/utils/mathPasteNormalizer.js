@@ -562,13 +562,19 @@ export function convertMathMlNodeToLatex(node) {
       return getAllChildrenLatex();
     case 't': {
       const txt = node.textContent;
+      if (txt && /^[\s\u00A0\u2002\u2003\u2009]+$/.test(txt)) {
+        return txt.length >= 2 ? '\\quad ' : '\\ ';
+      }
       const trimmed = txt.trim();
       if (GREEK_MAP[trimmed]) return `${GREEK_MAP[trimmed]} `;
       if (MATH_SYMBOLS_MAP[trimmed]) return `${MATH_SYMBOLS_MAP[trimmed]} `;
       if (/^(sin|cos|tan|cot|sec|csc|log|ln|lim|exp|det|max|min|deg)$/i.test(trimmed)) {
         return `\\${trimmed.toLowerCase()} `;
       }
-      return txt;
+      // Preserve intentional leading/trailing spaces in Word OMML runs (plain ASCII spaces are ignored in LaTeX math mode)
+      const lead = /^[\s\u00A0]+/.test(txt) ? '\\ ' : '';
+      const trail = /[\s\u00A0]+$/.test(txt) ? '\\ ' : '';
+      return `${lead}${trimmed.replace(/[\u00A0\u2002\u2003\u2009]+/g, '\\ ')}${trail}`;
     }
 
     case 'mi': {
@@ -594,12 +600,14 @@ export function convertMathMlNodeToLatex(node) {
     }
 
     case 'mtext': {
-      const txt = node.textContent.trim();
-      return txt ? `\\text{${txt}}` : '';
+      const txt = node.textContent.replace(/\u00A0/g, ' ');
+      if (!txt) return '';
+      if (!txt.trim()) return txt.length >= 2 ? '\\quad ' : '\\ ';
+      return `\\text{${txt}}`;
     }
 
     case 'mspace':
-      return ' ';
+      return '\\ ';
 
     default:
       return getAllChildrenLatex();
